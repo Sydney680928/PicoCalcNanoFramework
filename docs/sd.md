@@ -33,6 +33,13 @@ The PicoCalc has a **full-size SD** slot on SPI0:
 | MOSI | GP19 |
 | nanoFramework SPI bus id | **1** (ids are 1-based on RP2040 / RP2350; id 2 is the display) |
 
+## On an ESP32-S3
+
+The driver was also tested on a Waveshare ESP32-S3-Pico in the PicoCalc (SPI2, chip select GPIO 41, see
+[esp32-s3.md](esp32-s3.md)): a 1 GB SD v1 card (FAT16) and a 64 GB SDXC card (FAT32) pass 20 write, read-back and compare
+cycles of 100,000 bytes, at about 50 KB/s write and 100 KB/s read. The native `SDCard` of the ESP32 firmware is about
+ten times faster, but it did not mount the 1 GB card, so this driver stays useful there for standard capacity cards.
+
 ## Supported cards and formats
 
 | Card | Notes |
@@ -84,6 +91,7 @@ file system errors.
 | `PicoCalcSdCard()` | Data clock 10 MHz |
 | `PicoCalcSdCard(int dataClockFrequency)` | Other data clock (25 MHz is the limit for old cards) |
 | `static int SpiBusId` | nanoFramework SPI bus id, default `1` |
+| `static int PinCs` | GPIO number of the chip select, default `17`. Set it **before** creating the driver when another board sits in the socket, see [esp32-s3.md](esp32-s3.md) |
 | `Init()` | Initialises the card (CMD0, CMD8, ACMD41, OCR, CSD), then switches to the data clock. Returns `false` on failure |
 | `CardType` | `SdV1`, `SdV2`, `SdHc` or `Unknown` |
 | `CapacityBytes`, `BlockCount` | Read from the CSD register |

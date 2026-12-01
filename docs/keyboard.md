@@ -37,6 +37,9 @@ The default constructor handles both: it tries bus id 1, then 2, and keeps the f
 answers. The id that was chosen is available in `BusId`. It was tested on both numberings. If you want to skip the
 detection, pass the id yourself: `new PicoCalcKeyboard(2, 0x1F)`.
 
+On an ESP32-S3 the I2C bus must first be routed to the pins with `Configuration.SetPinFunction`, and the bus id is `1`
+(`new PicoCalcKeyboard(1, 0x1F)`, tested), see [esp32-s3.md](esp32-s3.md).
+
 ## Quick start
 
 ```csharp

@@ -75,11 +75,21 @@ namespace PicoCalcNano
 
         /// <summary>nanoFramework SPI bus id for hardware mode. Ids are 1-based on RP2040/RP2350: 1 = SPI0 (SD card pins), 2 = SPI1 (display pins GP10/GP11). Set BEFORE creating the display.</summary>
         public static int SpiBusId = 2;
-        private const int PinSck = 10;
-        private const int PinMosi = 11;
-        private const int PinCs = 13;
-        private const int PinDc = 14;
-        private const int PinRst = 15;
+
+        /// <summary>GPIO numbers of the display wires. The defaults are those of the Raspberry Pi Pico in the PicoCalc.
+        /// Set them BEFORE creating the display when another board sits in the socket (see docs/esp32-s3.md).</summary>
+        public static int PinSck = 10;
+        public static int PinMosi = 11;
+        public static int PinCs = 13;
+        public static int PinDc = 14;
+        public static int PinRst = 15;
+
+        /// <summary>Largest single SPI transfer in bytes (default 16384, valid up to 32767). The ESP32 firmware sets up its
+        /// SPI bus for 16 KB transfers, and the native SpiDevice code keeps the start and the length of a SpanByte in 16-bit
+        /// signed integers. Larger buffers are sent piece by piece.</summary>
+        public static int MaxSpiTransfer = 16384;
+
+        private byte[] _chunk;             // work buffer used to send large buffers piece by piece
 
         // Standard MIPI DCS commands
         private const byte CmdSwReset = 0x01;
@@ -735,13 +745,46 @@ namespace PicoCalcNano
         {
             if (_spi != null)
             {
-                if (count == data.Length)
+                int limit = MaxSpiTransfer;
+                if (limit < 1 || limit > 32767)
                 {
-                    _spi.Write(data);
+                    limit = 16384;
                 }
-                else
+
+                if (count <= limit)
                 {
-                    _spi.Write(new SpanByte(data, 0, count));
+                    if (count == data.Length)
+                    {
+                        _spi.Write(data);
+                    }
+                    else
+                    {
+                        _spi.Write(new SpanByte(data, 0, count));
+                    }
+
+                    return;
+                }
+
+                // Large buffers go out in several transfers (CS stays low, so the controller sees one stream).
+                // Each piece is first copied to the start of a work buffer: a SpanByte starting further than
+                // 32767 bytes into 'data' would be read from the wrong place.
+                if (_chunk == null || _chunk.Length != limit)
+                {
+                    _chunk = new byte[limit];
+                }
+
+                int offset = 0;
+                while (offset < count)
+                {
+                    int size = count - offset;
+                    if (size > limit)
+                    {
+                        size = limit;
+                    }
+
+                    Array.Copy(data, offset, _chunk, 0, size);
+                    _spi.Write(new SpanByte(_chunk, 0, size));
+                    offset += size;
                 }
 
                 return;

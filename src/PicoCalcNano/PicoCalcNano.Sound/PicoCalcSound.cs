@@ -70,8 +70,10 @@ namespace PicoCalcNano
 
     public class PicoCalcSound : IDisposable
     {
-        public const int PinLeft = 26;
-        public const int PinRight = 27;
+        /// <summary>GPIO numbers of the two speakers. Defaults: Raspberry Pi Pico (GP26 and GP27). Set them BEFORE the first
+        /// sound when another board sits in the socket (see docs/esp32-s3.md).</summary>
+        public static int PinLeft = 26;
+        public static int PinRight = 27;
 
         // Frequencies of octave 4, from C to B
         private static readonly int[] Octave4 = new int[] { 262, 277, 294, 311, 330, 349, 370, 392, 415, 440, 466, 494 };

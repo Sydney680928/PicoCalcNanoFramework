@@ -52,7 +52,7 @@ sound.Noise(60, 600, 900, true);                   // noise, fading out: an expl
 | `Stop()` | Stops the melody at the end of the current note and waits for the thread |
 | `IsPlaying` | `true` while `PlayAsync` is playing |
 | `static ParseNote(string name)` | Frequency in Hz of `"A4"`, `"C#5"`, `"Bb3"`; `0` for a rest; `-1` if unknown |
-| `PinLeft`, `PinRight` | 26 and 27 |
+| `static int PinLeft`, `PinRight` | GPIO numbers of the speakers, default 26 and 27 (Raspberry Pi Pico). Set them **before the first sound** when another board sits in the socket, see [esp32-s3.md](esp32-s3.md) |
 | `Dispose()` | Stops any melody |
 
 ### Melody format

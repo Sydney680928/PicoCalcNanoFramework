@@ -66,7 +66,9 @@ namespace PicoCalcNano
         /// <summary>nanoFramework SPI bus id of the SD slot (SPI0 = 1).</summary>
         public static int SpiBusId = 1;
 
-        public const int PinCs = 17;
+        /// <summary>GPIO number of the SD chip select, driven by this class. Default 17 (Raspberry Pi Pico). Set it BEFORE
+        /// creating the driver when another board sits in the socket (see docs/esp32-s3.md).</summary>
+        public static int PinCs = 17;
         public const int BlockSize = 512;
 
         // Clocks tried during initialisation, in order. The SD spec asks for 400 kHz at most.

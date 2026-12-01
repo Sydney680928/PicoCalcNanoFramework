@@ -9,9 +9,27 @@ independently; the repository tag is the highest package version, and the entrie
 
 ### Added
 
+- ESP32-S3 support (tested on a Waveshare ESP32-S3-Pico with `ESP32_S3_QUAD`, CLR 1.18.0.93): new guide
+  [docs/esp32-s3.md](docs/esp32-s3.md) with the pin correspondence, a ready-to-copy board configuration, and notes for each
+  driver. The drivers need no new dependency.
+- `PicoCalcNano.Display`: `PinSck`, `PinMosi`, `PinCs`, `PinDc` and `PinRst` static fields (defaults: the Pico pins) and
+  `MaxSpiTransfer`.
+- `PicoCalcNano.Sound`: `PinLeft` and `PinRight` are static fields (defaults 26 and 27).
+- `PicoCalcNano.SdCard`: `PinCs` is a static field (default 17).
+
 ### Fixed
 
+- `PicoCalcNano.Display`: buffers larger than 32767 bytes (a full-screen canvas, for instance) were corrupted on ESP32,
+  because the native `SpiDevice` code keeps the start and length of a `SpanByte` in 16-bit integers. Large buffers are now
+  sent in pieces of at most `MaxSpiTransfer` bytes (16384 by default). The Pico targets share that native code and are very
+  probably concerned too (not tested).
+
 ### Changed
+
+- `PicoCalcNano.Display`, `PicoCalcNano.Sound`, `PicoCalcNano.SdCard`: the pin numbers were constants, they are now
+  static fields with the same values. Existing programs are not affected.
+- `PicoCalcNano.SdCard`: documented on the ESP32-S3, where it mounts a 1 GB standard capacity card that the native `SDCard`
+  of the firmware does not.
 
 ## [0.3.2] - 2026-11-28
 

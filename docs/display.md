@@ -58,6 +58,8 @@ display.DrawText(10, 60, "Hello", PicoCalcColors.White, PicoCalcColors.Black, 2)
 | `PicoCalcDisplay(int clockFrequency)` | Hardware SPI at the given clock. Use `62500000`: the firmware caps higher values |
 | `PicoCalcDisplay(int clockFrequency, bool softwareSpi)` | `true` = GPIO bit-banging (about 200 bytes/s), kept only as a fallback |
 | `static int SpiBusId` | nanoFramework SPI bus id, default `2` (SPI1). Set it **before** creating the display |
+| `static int PinSck`, `PinMosi`, `PinCs`, `PinDc`, `PinRst` | GPIO numbers of the wires, default `10`, `11`, `13`, `14`, `15` (Raspberry Pi Pico). Set them **before** creating the display when another board sits in the socket, see [esp32-s3.md](esp32-s3.md) |
+| `static int MaxSpiTransfer` | Largest single SPI transfer, default `16384` (maximum `32767`). Larger buffers are sent piece by piece |
 | `byte MemoryAccess` | Value sent with MADCTL, default `0x48`. Set before `Init()` if the orientation is wrong |
 | `bool InvertColors` | Send "display inversion on", default `true`. Set before `Init()` |
 | `bool Use16Bit` | 16 bits per pixel (default) or 18 bits. Set before `Init()` |
@@ -311,6 +313,12 @@ What to remember:
 7. **`Dispose()` resets the panel**: releasing the pins resets the controller.
 8. Drawing many small things directly is slow because of the fixed cost per SPI call: group them in a canvas, or use
    `DrawGlyphs` for text runs.
+9. **Buffers larger than 32767 bytes were corrupted** (seen on an ESP32-S3: a test pattern with garbled areas). The
+   native `SpiDevice` code stores the start and the length of a `SpanByte` in 16-bit signed integers, so a start
+   or a length above 32767 is read wrongly. The driver now sends large buffers in pieces of `MaxSpiTransfer` bytes
+   (16384 by default, which is also the transfer size the ESP32 firmware prepares), each piece copied to the start
+   of a work buffer. The code of the Pico targets is shared, so they are very probably affected too (deduced from
+   the source, not tested): a 140 x 140 canvas is 39,200 bytes. This costs one more SPI call for each 16 KB.
 
 Development notes: do not install batteries in the PicoCalc while the Pico is powered from USB (back-feeding
 risk). Stop the debugger before deploying; if deployment hangs at the erase step, unplug and replug the USB cable.

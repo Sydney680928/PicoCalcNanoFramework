@@ -5,7 +5,8 @@
 C# drivers for the Clockwork **PicoCalc** (Raspberry Pi Pico or Pico 2 W in the socket) with
 [.NET nanoFramework](https://nanoframework.net/). Developed and tested on a Raspberry Pi Pico 2 W (RP2350,
 `PICO2_RP2350_W` firmware); also validated on a Raspberry Pi Pico (RP2040, `PICO_RP2040` firmware) with an earlier
-firmware: same code on both.
+firmware: same code on both. It also runs on a Waveshare **ESP32-S3-Pico** in the socket (`ESP32_S3_QUAD` firmware, CLR
+1.18.0.93), with a few lines of board configuration: see [docs/esp32-s3.md](docs/esp32-s3.md).
 
 The drivers are published as NuGet packages named `PicoCalcNano.*` ("Nano" stands for nanoFramework). This is a
 community project: it is not affiliated with, or endorsed by, Clockwork.
@@ -22,6 +23,18 @@ community project: it is not affiliated with, or endorsed by, Clockwork.
 
 The packages are versioned independently; the repository release tag (`v0.2.0`) is the highest package version. See
 [CHANGELOG.md](CHANGELOG.md). A demo project that uses them is in the `samples` folder.
+
+## Boards
+
+| Board in the PicoCalc | Firmware | Status |
+|---|---|---|
+| Raspberry Pi Pico 2 W | `PICO2_RP2350_W` | Developed and tested on it |
+| Raspberry Pi Pico | `PICO_RP2040` | Validated with an earlier firmware |
+| Waveshare ESP32-S3-Pico | `ESP32_S3_QUAD` | Display, keyboard, battery, SD card and sound tested. Needs `Configuration.SetPinFunction` calls and the pin numbers of the board: [docs/esp32-s3.md](docs/esp32-s3.md) |
+
+On ESP32, the drivers' defaults are the Pico pins: your program sets the board's pin numbers once at startup
+(`PicoCalcDisplay.PinSck`, `PicoCalcSound.PinLeft`, `PicoCalcSdCard.PinCs`, ...), after routing the pins with
+`Configuration.SetPinFunction`. **Do not forget it**: without it the display stays black and the keyboard is not found.
 
 ## Install
 
@@ -77,6 +90,8 @@ in the PicoCalc. The Pico (RP2040) was not retested with this firmware release.
 - **Keyboard**: the I2C buses of the Pico targets are numbered differently since pull request #3620 (the keyboard
   is bus id 2 instead of 1). The driver detects the right bus by itself, so it works with both numberings.
 - **Display and SD card**: SPI bus ids are unchanged (display 2, SD card 1) and work on older and newer firmware.
+- **ESP32-S3** (`ESP32_S3_QUAD`, CLR 1.18.0.93): see [docs/esp32-s3.md](docs/esp32-s3.md). The native `SDCard` is
+  implemented there and fast, but it did not mount a 1 GB standard capacity card, which `PicoCalcSdCard` handles.
 - **SD card**: the driver is written in C# and does not rely on the firmware's own file system support. The native
   `SDCard` class of `nanoFramework.System.IO.FileSystem` is not implemented yet on the Pico targets (`SDCard`
   throws `NotImplementedException` from `InitNative`, tested on CLR 1.18.0.96).
