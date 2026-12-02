@@ -14,6 +14,9 @@ handle in your program:
 Tested with: Waveshare ESP32-S3-Pico (ESP32-S3R2, 16 MB flash, 2 MB PSRAM), firmware `ESP32_S3_QUAD`, CLR 1.18.0.93.
 The Pico and Pico 2 behaviour is unchanged: with their defaults the drivers work as before.
 
+Wi-Fi and BLE also work on this board and firmware (about 770 KB of managed memory are free once the firmware is
+running, see the memory figures below).
+
 > The program needs the NuGet package `nanoFramework.Hardware.Esp32` (for `Configuration.SetPinFunction`). The PicoCalc
 > drivers do not depend on it, so the Pico projects do not carry it.
 
