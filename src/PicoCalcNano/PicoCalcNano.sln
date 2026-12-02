@@ -13,6 +13,8 @@ Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "PicoCalcNano.Console", "Pic
 EndProject
 Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "PicoCalcNano.Sound", "PicoCalcNano.Sound\PicoCalcNano.Sound.nfproj", "{FC122C9C-E1FE-4002-B4F1-6B296CD18A0D}"
 EndProject
+Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "PicoCalcNano.Editor", "PicoCalcNano.Editor\PicoCalcNano.Editor.nfproj", "{F0395236-AF56-451F-9805-70D5DD5A4012}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -49,6 +51,12 @@ Global
 		{FC122C9C-E1FE-4002-B4F1-6B296CD18A0D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FC122C9C-E1FE-4002-B4F1-6B296CD18A0D}.Release|Any CPU.Build.0 = Release|Any CPU
 		{FC122C9C-E1FE-4002-B4F1-6B296CD18A0D}.Release|Any CPU.Deploy.0 = Release|Any CPU
+		{F0395236-AF56-451F-9805-70D5DD5A4012}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F0395236-AF56-451F-9805-70D5DD5A4012}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F0395236-AF56-451F-9805-70D5DD5A4012}.Debug|Any CPU.Deploy.0 = Debug|Any CPU
+		{F0395236-AF56-451F-9805-70D5DD5A4012}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F0395236-AF56-451F-9805-70D5DD5A4012}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F0395236-AF56-451F-9805-70D5DD5A4012}.Release|Any CPU.Deploy.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

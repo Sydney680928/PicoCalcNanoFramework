@@ -9,9 +9,26 @@ independently; the repository tag is the highest package version, and the entrie
 
 ### Added
 
+- `PicoCalcNano.Editor` (new package): `PicoCalcEditor`, a full-screen text editor that a program can call, built on the
+  console. `Edit(text)` returns the edited text. A callback can be attached to any key (`SetKey`, `SetCtrlKey`): it can
+  load or save the text, insert text, ask a question in the status bar (`Prompt`, `Confirm`, `Message`) or close the
+  editor, without leaving it. Long lines scroll horizontally. Guide: [docs/editor.md](docs/editor.md). It needs
+  `PicoCalcNano.Console`.
+- `PicoCalcNano.Display`: `DefaultClockFrequency`, the SPI clock to use. It is found from the platform of the firmware:
+  40 MHz on an ESP32 (`Esp32ClockFrequency`), 62.5 MHz on the RP2040 and RP2350 (`PicoClockFrequency`). It can be set
+  before the display is created. `PicoCalcNano.Display` therefore depends on the `nanoFramework.Runtime.Native` package.
+
 ### Fixed
 
 ### Changed
+
+- `PicoCalcNano.Display`, `PicoCalcNano.Console`: the constructors without a frequency (`new PicoCalcDisplay()`,
+  `new PicoCalcConsole()`) use `DefaultClockFrequency`. `new PicoCalcDisplay()` used 10 MHz before, it now goes at the
+  speed of the platform. `new PicoCalcConsole()` no longer needs 40 MHz to be given on an ESP32. A frequency passed to a
+  constructor is still used as it is.
+- `docs/esp32-s3.md`: the console is tested on the ESP32-S3 and the automatic detection of the keyboard bus works. The guide
+  warns that `Configure()` must also route the SD card pins and set `PicoCalcSdCard.SpiBusId`, otherwise
+  `PicoCalcSdCard.Init()` throws a `SpiDeviceAlreadyInUseException`.
 
 ## [0.4.0] - 2026-12-02
 

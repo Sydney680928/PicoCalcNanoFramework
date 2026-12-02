@@ -9,7 +9,7 @@ Driver for the PicoCalc 4" IPS display (320 × 320 pixels). It has three layers 
 The font (`PicoCalcFont`) is an 8 × 16 table (GNU Unifont, U+0020 to U+00FF, accents included).
 
 - Source files: `PicoCalcDisplay.cs` (also contains `PicoCalcColors`), `PicoCalcTextScreen.cs` (also contains `PicoCalcPalette`), `PicoCalcCanvas.cs`, `PicoCalcFont.cs`, `PicoCalcSymbols.cs`
-- NuGet packages: `nanoFramework.System.Device.Gpio`, `nanoFramework.System.Device.Spi`
+- NuGet packages: `nanoFramework.System.Device.Gpio`, `nanoFramework.System.Device.Spi`, `nanoFramework.Runtime.Native` (to know the platform, see `DefaultClockFrequency`)
 - Colors are `int` values `0xRRGGBB` for `PicoCalcDisplay` and `PicoCalcCanvas` (see `PicoCalcColors`: Black, White, Red, Green, Blue, Yellow, Cyan, Magenta). The **text screen** works differently: it uses a palette of 16 colors, see [Colors](#colors-of-the-text-screen)
 
 If you only want a text console with a keyboard, use [`PicoCalcConsole`](console.md) instead: it drives these classes for you.
@@ -41,7 +41,7 @@ raise the brightness with `Alt + .` on the keyboard.
 ## Quick start
 
 ```csharp
-var display = new PicoCalcDisplay(62500000);   // hardware SPI, 62.5 MHz
+var display = new PicoCalcDisplay();           // hardware SPI, 62.5 MHz (40 MHz on an ESP32)
 display.Init();
 display.FillScreen(PicoCalcColors.Black);
 display.FillRect(10, 10, 60, 30, PicoCalcColors.Red);
@@ -54,9 +54,10 @@ display.DrawText(10, 60, "Hello", PicoCalcColors.White, PicoCalcColors.Black, 2)
 
 | Member | Description |
 |---|---|
-| `PicoCalcDisplay()` | Hardware SPI, 10 MHz |
-| `PicoCalcDisplay(int clockFrequency)` | Hardware SPI at the given clock. Use `62500000`: the firmware caps higher values |
+| `PicoCalcDisplay()` | Hardware SPI at `DefaultClockFrequency` (62.5 MHz on the Pico, 40 MHz on an ESP32) |
+| `PicoCalcDisplay(int clockFrequency)` | Hardware SPI at the given clock. On the Pico the firmware caps values above `62500000` |
 | `PicoCalcDisplay(int clockFrequency, bool softwareSpi)` | `true` = GPIO bit-banging (about 200 bytes/s), kept only as a fallback |
+| `static int DefaultClockFrequency` | The SPI clock used when none is given. Found from the platform of the firmware (`SystemInfo.Platform`) the first time it is read: `Esp32ClockFrequency` (40 MHz) on an ESP32, `PicoClockFrequency` (62.5 MHz) on the RP2040 and RP2350. You can set it **before** creating the display. `PicoCalcConsole()` uses it too |
 | `static int SpiBusId` | nanoFramework SPI bus id, default `2` (SPI1). Set it **before** creating the display |
 | `static int PinSck`, `PinMosi`, `PinCs`, `PinDc`, `PinRst` | GPIO numbers of the wires, default `10`, `11`, `13`, `14`, `15` (Raspberry Pi Pico). Set them **before** creating the display when another board sits in the socket, see [esp32-s3.md](esp32-s3.md) |
 | `static int MaxSpiTransfer` | Largest single SPI transfer, default `16384` (maximum `32767`). Larger buffers are sent piece by piece |
@@ -304,7 +305,8 @@ What to remember:
    `ArgumentException`. **`SpiDevice.GetBusInfo` is 0-based** (ids 0 and 1 work, 2 and 3 throw): the two are inconsistent
    (reported to the nanoFramework team).
 2. **The firmware caps the SPI clock at 62.5 MHz** (the bus maximum). Lower clocks are far slower than expected (1 MHz
-   asked: 5 KB in about 12 s), so always use `62500000`.
+   asked: 5 KB in about 12 s), so on the Pico use `62500000`, which is what `DefaultClockFrequency` gives. On an ESP32
+   `DefaultClockFrequency` gives 40 MHz, the clock that was tested.
 3. **Software SPI** works but only reaches about 200 bytes/s: a full-screen clear takes about 17 minutes.
 4. **Pixel formats:** 16-bit (RGB565) and 18-bit work; the 3-bit format does not.
 5. **The panel keeps its memory** between program runs while it stays powered, so random pixels can show on startup:

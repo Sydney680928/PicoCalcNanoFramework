@@ -23,7 +23,7 @@ The screen is refreshed by an internal thread (every 20 ms; the cursor blinks ev
 ## Quick start
 
 ```csharp
-var console = new PicoCalcConsole();     // hardware SPI, 62.5 MHz
+var console = new PicoCalcConsole();     // hardware SPI, 62.5 MHz (40 MHz on an ESP32)
 console.Start();                         // init display, clear it, start keyboard + refresh thread
 
 console.WriteLine("Hello PicoCalc");
@@ -44,8 +44,8 @@ deployment problems.
 
 | Member | Description |
 |---|---|
-| `PicoCalcConsole()` | Hardware SPI at 62.5 MHz |
-| `PicoCalcConsole(int spiFrequency)` | Another SPI clock (the firmware caps anything above 62.5 MHz) |
+| `PicoCalcConsole()` | Hardware SPI at `PicoCalcDisplay.DefaultClockFrequency`: 62.5 MHz on the Pico, 40 MHz on an ESP32 |
+| `PicoCalcConsole(int spiFrequency)` | Another SPI clock (the firmware caps anything above 62.5 MHz on the Pico) |
 | `Start()` | Initialises the display, clears it, starts the keyboard and the refresh thread |
 | `Dispose()` | Stops everything and releases the display and the keyboard (this resets the panel) |
 | `Columns`, `Rows` | 40, 20 |
@@ -180,6 +180,12 @@ console.ClearKeys();      // forget keys typed before (like the Enter that start
 console.ReadKey();        // the picture stays until a key is pressed
 console.EndGraphics();
 ```
+
+### Editing a text
+
+To let the user edit a whole text on the screen (a configuration, a note, a script), use `PicoCalcEditor`: it is built
+on the console, takes over the screen while it runs and returns the edited text. Keys can be given code (save, load...),
+see the [editor doc](editor.md).
 
 ## Example: a small command interpreter
 

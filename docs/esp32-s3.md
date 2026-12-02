@@ -44,31 +44,6 @@ Measured on the underside of the boards (silkscreen). Power, GND and RUN/EN are 
 
 On the ESP32-S3-Pico, the pin at the position of the Pico's ADC_VREF is GPIO 10: do not use it as an output.
 
-### External GPIO header of the PicoCalc
-
-The upper group of the sticker next to the side connector of the PicoCalc gives the free GPIO, with the Raspberry Pi
-Pico names. With an ESP32-S3-Pico in the socket, these are the GPIO numbers to use in your program (for example
-`GpioController.OpenPin(13)` for the pin labelled `GP2`):
-
-| Label | Pico | ESP32-S3-Pico | Notes |
-|---|---|---|---|
-| 3V3 OUT | | | 3.3 V output |
-| GP2 | GP2 | **13** | Shared with the PSRAM bus of the PicoCalc, see below |
-| GP3 | GP3 | **14** | Shared with the PSRAM bus |
-| GP4 | GP4 | **15** | Shared with the PSRAM bus |
-| GP5 | GP5 | **16** | Shared with the PSRAM bus |
-| GP21 | GP21 | **5** | Shared with the PSRAM bus |
-| GP28 | GP28 | **9** | Analog capable (ADC1) |
-| GND | | | Ground |
-
-- The lower group of the sticker (`UART0_RX/TX`, `UART1_RX/TX`, `USB_DP`, `USB_DM`) belongs to the keyboard controller
-  (STM32), not to the Pico or the ESP32 board: it cannot be used from your program.
-- The PicoCalc mainboard has a PSRAM that shares the lines `GP2` to `GP5` and `GP21`; its chip select is on `GP20`, that
-  is **GPIO 4** on the ESP32-S3-Pico. The drivers do not use this PSRAM. If you use the pins above as GPIO, drive
-  GPIO 4 high at startup so that the PSRAM does not drive the lines. This comes from community documentation of the
-  PicoCalc, it was not checked on the board.
-- The ESP32 numbers of this table are the ones of the Waveshare documentation; the header itself was not tested.
-
 ## Board configuration: copy this file
 
 Call `Pico32Board.Configure()` first thing in `Main`, before creating any driver.
@@ -136,7 +111,7 @@ Then, for example:
 ```csharp
 Pico32Board.Configure();
 
-var display = new PicoCalcDisplay(40000000);   // 40 MHz on ESP32, see Display below
+var display = new PicoCalcDisplay();   // 40 MHz on ESP32 (62.5 MHz on a Pico), see Display below
 display.Init();
 
 var keyboard = new PicoCalcKeyboard(Pico32Board.KeyboardI2cBus, Pico32Board.KeyboardAddress);
@@ -147,7 +122,9 @@ keyboard.Start();
 
 ### Display
 
-- Use `new PicoCalcDisplay(40000000)`. The 62.5 MHz advised for the Pico is not needed here; 40 MHz is what was tested.
+- Use `new PicoCalcDisplay()`: the SPI clock is chosen from the platform (`PicoCalcDisplay.DefaultClockFrequency`): 40 MHz
+  on an ESP32, 62.5 MHz on a Pico. The 62.5 MHz of the Pico is not needed here; 40 MHz is what was tested. You can still
+  pass a clock yourself, or set `DefaultClockFrequency` before creating the display.
 - Measured at 40 MHz on the ESP32-S3-Pico: `FillScreen` about 80 ms, a full-screen canvas about 87 ms.
 - Buffers larger than 16 KB are sent in several SPI transfers. This is automatic (`PicoCalcDisplay.MaxSpiTransfer`).
   It works around a firmware limitation, see [Pitfalls](display.md#pitfalls-found-on-the-way).
@@ -157,7 +134,8 @@ keyboard.Start();
 ### Keyboard
 
 - Pass the bus id and the address explicitly: `new PicoCalcKeyboard(1, 0x1F)`. The automatic detection
-  (`new PicoCalcKeyboard()`) was not tested on ESP32.
+  (`new PicoCalcKeyboard()`) also works on ESP32 (the console uses it), once `Pico32Board.Configure()` has routed the
+  I2C pins.
 - The battery reading works.
 
 ### SD card: two ways
@@ -177,6 +155,11 @@ keyboard.Start();
 - The speed of `PicoCalcSdCard` does not depend on the SPI clock (10 to 26 MHz gave the same speed): the limit is the
   managed code, which exchanges the bytes one by one.
 
+- **Do not leave the SD card out of `Pico32Board.Configure()`.** If the `SPI2` pins are not routed and
+  `PicoCalcSdCard.SpiBusId` is not set to 2, `PicoCalcSdCard.Init()` throws a `SpiDeviceAlreadyInUseException`
+  (preceded by a `NotSupportedException` in `SpiDevice.NativeOpenDevice`): the SD driver then tries the bus 1, which the
+  display already uses. This happens even if your program does not use the SD card yet, as soon as it calls `Init()`.
+
 ### Sound
 
 - Set `PicoCalcSound.PinLeft` and `PinRight` and route the pins to `PWM1` and `PWM3` as above, **before the first sound**.
@@ -188,12 +171,11 @@ keyboard.Start();
 
 ### Console
 
-`PicoCalcConsole` creates its own display and keyboard. On ESP32, call `Pico32Board.Configure()` first. The keyboard
-detects its I2C bus by itself (see Keyboard above: not tested on ESP32).
+`PicoCalcConsole` creates its own display and keyboard. On ESP32, call `Pico32Board.Configure()` **first**, then create
+`new PicoCalcConsole()` (it takes the 40 MHz clock of the display by itself). The keyboard detects its I2C bus by itself. Tested on the
+ESP32-S3-Pico: the text screen, the keyboard input and the cursor work as on the Pico.
 
 ## Not tested
 
 - The serial port of the PicoCalc (UART, `docs/serial.md`).
-- The external GPIO header (numbers from the documentation of the boards, not measured).
-- `PicoCalcConsole` on ESP32 (the display and keyboard it uses were tested separately).
 - Other ESP32 boards in the PicoCalc socket: pin numbers and routing are specific to the ESP32-S3-Pico.

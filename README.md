@@ -20,6 +20,7 @@ community project: it is not affiliated with, or endorsed by, Clockwork.
 | `PicoCalcNano.Console` | 0.2.0 | Console / REPL building block | [docs/console.md](docs/console.md) | Done. Needs Display 0.2 + Keyboard |
 | `PicoCalcNano.SdCard` | 0.1.0 | SD card over SPI, FAT16/FAT32 read and write | [docs/sd.md](docs/sd.md) | Done. Writes are slow (optimisation planned) |
 | `PicoCalcNano.Sound` | 0.2.0 | Beeps, notes, melodies and sound effects on the two speakers | [docs/sound.md](docs/sound.md) | Done. Needs CLR 1.18.0.96 or later, see Firmware |
+| `PicoCalcNano.Editor` | unreleased | Full-screen text editor for your programs, with keys that run your code (save, load...) | [docs/editor.md](docs/editor.md) | Done. Needs Console + Keyboard |
 
 The packages are versioned independently; the repository release tag (`v0.2.0`) is the highest package version. See
 [CHANGELOG.md](CHANGELOG.md). A demo project that uses them is in the `samples` folder.
@@ -30,11 +31,12 @@ The packages are versioned independently; the repository release tag (`v0.2.0`) 
 |---|---|---|
 | Raspberry Pi Pico 2 W | `PICO2_RP2350_W` | Developed and tested on it |
 | Raspberry Pi Pico | `PICO_RP2040` | Validated with an earlier firmware |
-| Waveshare ESP32-S3-Pico | `ESP32_S3_QUAD` | Display, keyboard, battery, SD card and sound tested. Needs `Configuration.SetPinFunction` calls and the pin numbers of the board: [docs/esp32-s3.md](docs/esp32-s3.md) |
+| Waveshare ESP32-S3-Pico | `ESP32_S3_QUAD` | Display, console, editor, keyboard, battery, SD card and sound tested. Needs `Configuration.SetPinFunction` calls and the pin numbers of the board: [docs/esp32-s3.md](docs/esp32-s3.md) |
 
 On ESP32, the drivers' defaults are the Pico pins: your program sets the board's pin numbers once at startup
 (`PicoCalcDisplay.PinSck`, `PicoCalcSound.PinLeft`, `PicoCalcSdCard.PinCs`, ...), after routing the pins with
 `Configuration.SetPinFunction`. **Do not forget it**: without it the display stays black and the keyboard is not found.
+The SPI clock of the display is chosen by the driver from the platform (40 MHz on an ESP32, 62.5 MHz on a Pico).
 
 ## Install
 
@@ -53,8 +55,9 @@ NuGet also installs the nanoFramework packages that each driver depends on.
 | Driver | nanoFramework NuGet packages |
 |---|---|
 | Keyboard | `System.Device.I2c` |
-| Display | `System.Device.Gpio`, `System.Device.Spi` |
+| Display | `System.Device.Gpio`, `System.Device.Spi`, `Runtime.Native` |
 | Console | those of Keyboard and Display, plus `System.Collections` (Queue) |
+| Editor | those of Console and Keyboard, plus `System.Text` (StringBuilder) |
 | SD card | `System.Device.Gpio`, `System.Device.Spi` |
 | Sound | `System.Device.Pwm` |
 
@@ -108,7 +111,7 @@ string line = console.ReadLine("> ");    // null if Break (Shift+Esc) or Ctrl+C 
 console.WriteLine("You typed: " + line);
 ```
 
-The SD card and the sound are used on their own, see their docs.
+The SD card and the sound are used on their own, see their docs. To let the user edit a text, see [docs/editor.md](docs/editor.md).
 
 ## General tips
 

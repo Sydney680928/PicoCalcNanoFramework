@@ -213,11 +213,12 @@ namespace PicoCalcNano
             }
         }
 
-        public PicoCalcConsole() : this(62500000)
+        /// <summary>The SPI clock is PicoCalcDisplay.DefaultClockFrequency: 62.5 MHz on the Pico, 40 MHz on an ESP32.</summary>
+        public PicoCalcConsole() : this(PicoCalcDisplay.DefaultClockFrequency)
         {
         }
 
-        /// <param name="spiFrequency">SPI clock; the firmware caps anything above 62.5 MHz.</param>
+        /// <param name="spiFrequency">SPI clock; the firmware caps anything above 62.5 MHz (40 MHz is the value for an ESP32).</param>
         public PicoCalcConsole(int spiFrequency)
         {
             _display = new PicoCalcDisplay(spiFrequency);

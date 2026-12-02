@@ -38,12 +38,15 @@
 //     this class (CS = -1 in the SPI settings).
 //     The firmware caps the clock: any value >= 62.5 MHz gives the same speed
 //     (~75 ms for 5 KB, ~13 ms for a text cell). Full screen clear: ~0.15 s.
+//     DefaultClockFrequency gives the clock to use: 62.5 MHz on the RP2040/RP2350, 40 MHz on an ESP32 (found from
+//     the platform the program runs on). The constructors without a frequency use it.
 //   - Software SPI (bit-banging on GP10/GP11): ~200 bytes/s, kept only as a fallback.
 //
-// NuGet packages needed: nanoFramework.System.Device.Spi, nanoFramework.System.Device.Gpio
+// NuGet packages needed: nanoFramework.System.Device.Spi, nanoFramework.System.Device.Gpio,
+// nanoFramework.Runtime.Native (to know the platform)
 //
 // Usage:
-//     var display = new PicoCalcDisplay(62500000);   // hardware SPI
+//     var display = new PicoCalcDisplay();           // hardware SPI, DefaultClockFrequency
 //     display.Init();
 //     display.FillScreen(PicoCalcColors.Red);
 
@@ -51,6 +54,7 @@ using System;
 using System.Device.Gpio;
 using System.Device.Spi;
 using System.Threading;
+using nanoFramework.Runtime.Native;
 
 namespace PicoCalcNano
 {
@@ -88,6 +92,50 @@ namespace PicoCalcNano
         /// SPI bus for 16 KB transfers, and the native SpiDevice code keeps the start and the length of a SpanByte in 16-bit
         /// signed integers. Larger buffers are sent piece by piece.</summary>
         public static int MaxSpiTransfer = 16384;
+
+        /// <summary>SPI clock for the RP2040 / RP2350 (the firmware caps anything above it).</summary>
+        public const int PicoClockFrequency = 62500000;
+
+        /// <summary>SPI clock tested on the ESP32-S3.</summary>
+        public const int Esp32ClockFrequency = 40000000;
+
+        private static int _defaultClock;
+
+        /// <summary>
+        /// SPI clock used by the constructors that are not given one: 62.5 MHz (PicoClockFrequency) on the RP2040 and
+        /// RP2350, 40 MHz (Esp32ClockFrequency) on an ESP32. It is found from the platform of the firmware
+        /// (SystemInfo.Platform) the first time it is read. You can set it, before creating the display, to use
+        /// another clock everywhere.
+        /// </summary>
+        public static int DefaultClockFrequency
+        {
+            get
+            {
+                if (_defaultClock == 0)
+                {
+                    _defaultClock = IsEsp32() ? Esp32ClockFrequency : PicoClockFrequency;
+                }
+
+                return _defaultClock;
+            }
+            set
+            {
+                _defaultClock = value;
+            }
+        }
+
+        private static bool IsEsp32()
+        {
+            try
+            {
+                string platform = SystemInfo.Platform;
+                return platform != null && platform.StartsWith("ESP32");
+            }
+            catch
+            {
+                return false;   // unknown platform: the clock of the Pico
+            }
+        }
 
         private byte[] _chunk;             // work buffer used to send large buffers piece by piece
 
@@ -132,7 +180,8 @@ namespace PicoCalcNano
 
         private int BytesPerPixel { get { return Use16Bit ? 2 : 3; } }
 
-        public PicoCalcDisplay() : this(10000000, false)
+        /// <summary>Hardware SPI at DefaultClockFrequency (62.5 MHz on the Pico, 40 MHz on an ESP32).</summary>
+        public PicoCalcDisplay() : this(DefaultClockFrequency, false)
         {
         }
 
