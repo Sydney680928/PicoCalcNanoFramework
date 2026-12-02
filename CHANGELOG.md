@@ -9,6 +9,14 @@ independently; the repository tag is the highest package version, and the entrie
 
 ### Added
 
+### Fixed
+
+### Changed
+
+## [0.4.0] - 2026-12-02
+
+### Added
+
 - ESP32-S3 support (tested on a Waveshare ESP32-S3-Pico with `ESP32_S3_QUAD`, CLR 1.18.0.93): new guide
   [docs/esp32-s3.md](docs/esp32-s3.md) with the pin correspondence, a ready-to-copy board configuration, and notes for each
   driver. The drivers need no new dependency.
@@ -147,7 +155,8 @@ First release. The five packages are published together on nuget.org in version 
 - Console: `PicoCalcConsole` creates and owns its own display and keyboard. Do not create a `PicoCalcDisplay` or a
   `PicoCalcKeyboard` in the same program (the pins are already open); use `console.Display` instead.
 
-[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.2.0...v0.3.0
