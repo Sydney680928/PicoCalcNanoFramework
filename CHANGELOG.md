@@ -7,6 +7,12 @@ independently; the repository tag is the highest package version, and the entrie
 
 ## [Unreleased]
 
+### Added
+
+### Changed
+
+### Fixed
+
 ## [0.5.0] - 2026-12-03
 
 Packages in this release: `PicoCalcNano.Display` 0.5.0, `PicoCalcNano.Console` 0.5.0, `PicoCalcNano.Editor` 0.1.0 (new)
@@ -23,8 +29,6 @@ and `PicoCalcNano.SdCard` 0.3.0 (NuGet tag `esp32` only, no code change). `PicoC
 - `PicoCalcNano.Display`: `DefaultClockFrequency`, the SPI clock to use. It is found from the platform of the firmware:
   40 MHz on an ESP32 (`Esp32ClockFrequency`), 62.5 MHz on the RP2040 and RP2350 (`PicoClockFrequency`). It can be set
   before the display is created. `PicoCalcNano.Display` therefore depends on the `nanoFramework.Runtime.Native` package.
-
-### Fixed
 
 ### Changed
 
