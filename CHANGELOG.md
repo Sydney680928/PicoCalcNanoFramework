@@ -7,13 +7,19 @@ independently; the repository tag is the highest package version, and the entrie
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+Packages in this release: `PicoCalcNano.Display` 0.5.0, `PicoCalcNano.Console` 0.5.0, `PicoCalcNano.Editor` 0.1.0 (new)
+and `PicoCalcNano.SdCard` 0.3.0 (NuGet tag `esp32` only, no code change). `PicoCalcNano.Keyboard` and
+`PicoCalcNano.Sound` are unchanged and stay in 0.2.0 and 0.4.0.
+
 ### Added
 
 - `PicoCalcNano.Editor` (new package): `PicoCalcEditor`, a full-screen text editor that a program can call, built on the
   console. `Edit(text)` returns the edited text. A callback can be attached to any key (`SetKey`, `SetCtrlKey`): it can
   load or save the text, insert text, ask a question in the status bar (`Prompt`, `Confirm`, `Message`) or close the
   editor, without leaving it. Long lines scroll horizontally. Guide: [docs/editor.md](docs/editor.md). It needs
-  `PicoCalcNano.Console`.
+  `PicoCalcNano.Console` and `PicoCalcNano.Keyboard`.
 - `PicoCalcNano.Display`: `DefaultClockFrequency`, the SPI clock to use. It is found from the platform of the firmware:
   40 MHz on an ESP32 (`Esp32ClockFrequency`), 62.5 MHz on the RP2040 and RP2350 (`PicoClockFrequency`). It can be set
   before the display is created. `PicoCalcNano.Display` therefore depends on the `nanoFramework.Runtime.Native` package.
@@ -172,7 +178,8 @@ First release. The five packages are published together on nuget.org in version 
 - Console: `PicoCalcConsole` creates and owns its own display and keyboard. Do not create a `PicoCalcDisplay` or a
   `PicoCalcKeyboard` in the same program (the pins are already open); use `console.Display` instead.
 
-[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.0...v0.3.1

@@ -468,6 +468,7 @@ namespace PicoCalcNano
             SetInverse(true);
             _console.SetCursor(0, _console.Rows - 1);
             _console.Write(text + _blank.Substring(0, width - text.Length));
+            SetInverse(false);
 
             while (true)
             {
@@ -1064,6 +1065,10 @@ namespace PicoCalcNano
             SetInverse(true);
             _console.SetCursor(0, _console.Rows - 1);
             _console.Write(left + " " + right);
+
+            // Leave the normal colors set: the console refresh thread may wipe rows with the current background
+            // between two redraws, and an inverse (white) background would paint white lines
+            SetInverse(false);
         }
 
         private void DrawPrompt(string caption, string text, int index, int left, int room)

@@ -14,7 +14,7 @@
     <repository type="git" url="https://github.com/sydney680928/PicoCalcNanoFramework" />
     <copyright>Copyright (c) Stéphane Sibué</copyright>
     <description>SD card (SPI) and FAT16/FAT32 file system driver for the Clockwork PicoCalc on .NET nanoFramework. Pure C#, no native firmware support needed. Community project, not affiliated with Clockwork.</description>
-    <tags>nanoFramework C# csharp picocalc SdCard rp2040 rp2350 pico</tags>
+    <tags>nanoFramework C# csharp picocalc SdCard rp2040 rp2350 pico esp32</tags>
     <dependencies>
       <dependency id="nanoFramework.CoreLibrary" version="1.17.11" />
       <dependency id="nanoFramework.System.Device.Gpio" version="1.1.64" />
