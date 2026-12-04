@@ -175,7 +175,10 @@ namespace SnakeGame
                 while (!_gameOver)
                 {
                     if (_stopRunRequested)
+                    {
+                        Cleanup();
                         return;
+                    }
 
                     if (_health != _lastHealth)
                         DrawHealth();
@@ -211,7 +214,10 @@ namespace SnakeGame
                         _healthTimer.Change(Timeout.Infinite, Timeout.Infinite);
 
                         if (_exitRequested)
+                        {
+                            Cleanup();
                             return;
+                        }
 
                         _sound.PlayEffectAsync(PicoCalcEffect.Fall);
 
@@ -229,8 +235,6 @@ namespace SnakeGame
 
                 _healthTimer.Change(Timeout.Infinite, Timeout.Infinite);
             }
-
-            _keyboard.KeyDown -= Keyboard_KeyDown;
         }
 
         private void InitLevel(int level)
@@ -527,6 +531,12 @@ namespace SnakeGame
 
             if (_health < 4)
                 _sound.PlayEffect(PicoCalcEffect.Tick);
+        }
+
+        private void Cleanup()
+        {
+            _healthTimer.Dispose();
+            _keyboard.KeyDown -= Keyboard_KeyDown;
         }
     }
 }
