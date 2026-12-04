@@ -156,8 +156,6 @@ namespace SnakeGame
             _keyboard = keyboard;
             _sound = sound;
 
-            _level = 1;
-
             _display.FillScreen(PicoCalcColors.Black);
 
             _display.FillRect(0, 0, 10, 320, PicoCalcColors.Blue);
@@ -169,6 +167,9 @@ namespace SnakeGame
 
             while (!_stopRun)
             {
+                _level = 1;
+                _score = 0;
+
                 InitLevel(_level);
 
                 while (!_gameOver)
@@ -215,7 +216,6 @@ namespace SnakeGame
                         _sound.PlayEffectAsync(PicoCalcEffect.Fall);
 
                         _gameOver = true;
-                        _level = 1;
                         _stopRun = !ShowGameOverAndWaitForNewGame();
                     }
                     else
