@@ -449,6 +449,7 @@ namespace SnakeGame
                     else
                     {
                         InitLevel(_level);
+                        return true;
                     }
                 }
                 else
