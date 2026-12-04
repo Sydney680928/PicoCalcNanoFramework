@@ -29,6 +29,8 @@
 // Characters U+007F and U+0080 to U+009F can be redefined with PicoCalcSymbols; the cells that show one are
 // redrawn at the next Flush() after a change.
 //
+// Screenshot: ToBmp / WriteBmp rebuild the screen as a BMP file (see PicoCalcBmp.cs).
+//
 // Not thread-safe: lock around it if several threads use it (PicoCalcConsole does).
 // NuGet package needed: PicoCalcNano.Display (the font is included).
 
@@ -616,6 +618,133 @@ namespace PicoCalcNano
             }
 
             _shownCursor = cursorLogical < 0 ? -1 : ((_cursorY + _top) % Rows) * Columns + _cursorX;
+        }
+
+        // ---------------------------------------------------------------- Screenshot
+
+        private const int BmpPaletteBytes = PaletteSize * 4;
+        private const int BmpHeaderSize = PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize + BmpPaletteBytes;   // 118
+        private const int BmpRowBytes = PicoCalcDisplay.Width / 2;                                                    // 160
+        private const int BmpPixelBytes = BmpRowBytes * PicoCalcDisplay.Height;                                       // 51200
+        private const int BmpRowsPerBlock = 16;
+
+        /// <summary>Size in bytes of the BMP file of the screen (4 bits per pixel).</summary>
+        public const int BmpFileSize = BmpHeaderSize + BmpPixelBytes;
+
+        /// <summary>
+        /// The text screen as a BMP file (320 x 320, 4 bits per pixel, the 16 colors of the palette): BmpFileSize bytes
+        /// (51318), ready for PicoCalcFat.WriteFile. It shows what the grid holds now, even what has not been drawn yet.
+        /// withCursor draws the cursor (inverted cell). Do not use it while the program draws directly on the display
+        /// (graphics mode): the text screen is not what is on the panel then.
+        /// </summary>
+        public byte[] ToBmp(bool withCursor)
+        {
+            byte[] file = new byte[BmpFileSize];
+            WriteBmpHeader(file);
+
+            int cursorIndex = withCursor ? _cursorY * Columns + _cursorX : -1;
+
+            for (int y = 0; y < PicoCalcDisplay.Height; y++)
+            {
+                // A BMP stores the bottom row first
+                BmpPixelRow(y, file, BmpHeaderSize + (PicoCalcDisplay.Height - 1 - y) * BmpRowBytes, cursorIndex);
+            }
+
+            return file;
+        }
+
+        /// <summary>
+        /// Same file as ToBmp, given piece by piece to 'sink' (a header, then blocks of 16 rows of 160 bytes), so
+        /// that it is never all in memory at once. See PicoCalcBmpSink.
+        /// </summary>
+        public void WriteBmp(PicoCalcBmpSink sink, bool withCursor)
+        {
+            byte[] block = new byte[BmpRowsPerBlock * BmpRowBytes];
+            byte[] header = new byte[BmpHeaderSize];
+            WriteBmpHeader(header);
+            sink(header, BmpHeaderSize);
+
+            int cursorIndex = withCursor ? _cursorY * Columns + _cursorX : -1;
+            int y = PicoCalcDisplay.Height - 1;
+
+            while (y >= 0)
+            {
+                int rows = 0;
+
+                while (rows < BmpRowsPerBlock && y >= 0)
+                {
+                    BmpPixelRow(y, block, rows * BmpRowBytes, cursorIndex);
+                    rows++;
+                    y--;
+                }
+
+                sink(block, rows * BmpRowBytes);
+            }
+        }
+
+        private void WriteBmpHeader(byte[] b)
+        {
+            PicoCalcBmp.WriteHeaders(b, 0, PicoCalcDisplay.Width, PicoCalcDisplay.Height, 4, PaletteSize, BmpFileSize, BmpPixelBytes);
+
+            // The palette: blue, green, red, 0 for each entry
+            int p = PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize;
+            for (int i = 0; i < PaletteSize; i++)
+            {
+                int rgb = _palette[i];
+                b[p++] = (byte)rgb;
+                b[p++] = (byte)(rgb >> 8);
+                b[p++] = (byte)(rgb >> 16);
+                b[p++] = 0;
+            }
+        }
+
+        // The 160 bytes of pixel row y (0 = top of the screen): two pixels per byte, the left one in the high bits,
+        // each pixel being a palette index. The cell colors are palette indexes already.
+        private void BmpPixelRow(int y, byte[] buffer, int offset, int cursorIndex)
+        {
+            int cellRow = y / PicoCalcFont.GlyphHeight;
+            int glyphRow = y % PicoCalcFont.GlyphHeight;
+            int first = cellRow * Columns;
+            byte[] font = PicoCalcFont.Data;
+
+            for (int col = 0; col < Columns; col++)
+            {
+                int index = first + col;
+                char c = _cells[index];
+                int attr = _attr[index];
+                int bg = attr & 0x0F;
+                int fg = c == ' ' ? bg : attr >> 4;
+                int bits;
+
+                if (index == cursorIndex)
+                {
+                    // Same rules as DrawCell: a blank cell takes the current text color for its cursor
+                    int cellFg = c == ' ' ? _fg : attr >> 4;
+
+                    if (_cursorGlyph != null)
+                    {
+                        bits = _cursorGlyph[glyphRow];
+                        fg = cellFg;
+                    }
+                    else
+                    {
+                        bits = font[PicoCalcFont.GlyphOffset(c) + glyphRow];
+                        fg = bg;
+                        bg = cellFg;
+                    }
+                }
+                else
+                {
+                    bits = font[PicoCalcFont.GlyphOffset(c) + glyphRow];
+                }
+
+                for (int k = 0; k < 4; k++)
+                {
+                    int left = (bits & (0x80 >> (k * 2))) != 0 ? fg : bg;
+                    int right = (bits & (0x40 >> (k * 2))) != 0 ? fg : bg;
+                    buffer[offset++] = (byte)((left << 4) | right);
+                }
+            }
         }
 
         // Draws one cell. The inverted cell (the cursor) swaps its two colors; on a blank cell, which has no text

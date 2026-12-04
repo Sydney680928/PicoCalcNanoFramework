@@ -20,7 +20,8 @@
 //   - short names only (8.3, e.g. HELLO.TXT). Long file names are skipped. Matching is case-insensitive.
 //   - paths use '/' (or '\'): "HELLO.TXT", "TEST/NOTE.TXT", "/" for the root
 //
-// Writing: WriteFile / WriteAllText create or replace a file (8.3 name, upper case), DeleteFile,
+// Writing: WriteFile / WriteAllText create or replace a file (8.3 name, upper case), BeginFile / AppendFile / EndFile
+// write a file piece by piece (for files that do not fit in memory), DeleteFile,
 // CreateDirectory, DeleteDirectory (empty folders only), Rename (same folder). Not supported yet:
 // growing a full directory, FAT12 (cards under 8 MB), exFAT, creating long file names.
 // No clock on the Pico: the date stored in files is FileDate / FileTime (set them with SetTimestamp).
@@ -94,6 +95,20 @@ namespace PicoCalcNano
         private uint _itCluster;
         private uint _itIndex;
         private string _error = "";
+
+        // File written piece by piece (BeginFile / AppendFile / EndFile)
+        private readonly byte[] _pieceBuf = new byte[512];   // the sector being filled
+        private bool _pieceOpen;
+        private bool _pieceExists;          // the file existed: its old clusters are freed at the end
+        private uint _pieceOldFirst;
+        private uint _pieceEntrySector;
+        private int _pieceEntryOffset;
+        private byte[] _pieceName11;
+        private uint _pieceFirst;           // first cluster of the new data (0 = none yet)
+        private uint _pieceCluster;         // cluster being filled (0 = none yet)
+        private uint _pieceSector;          // sector in that cluster
+        private int _pieceFill;             // bytes in _pieceBuf
+        private uint _pieceTotal;           // bytes appended so far
 
         /// <summary>Largest file ReadFile will load in memory, in bytes (the Pico has little RAM).</summary>
         public int MaxReadSize = 65536;
@@ -795,6 +810,281 @@ namespace PicoCalcNano
             PutU32(_sector, entryOffset + 28, (uint)data.Length);
 
             return WriteSector(entrySector, _sector);
+        }
+
+        /// <summary>
+        /// Starts writing a file piece by piece, for a file that does not fit in memory (a screenshot of 200 KB, a log):
+        /// BeginFile, then AppendFile as many times as you want, then EndFile. The file is created (or replaced) by EndFile:
+        /// until then an existing file with the same name is untouched. Same names as WriteFile (8.3, the parent folder
+        /// must exist). Returns false on error (see ErrorMessage). Only one file can be open; do not write, delete or
+        /// rename anything else until EndFile or AbortFile (reading is fine).
+        /// </summary>
+        public bool BeginFile(string path)
+        {
+            if (!CheckMounted())
+            {
+                return false;
+            }
+
+            if (_pieceOpen)
+            {
+                _error = "A file is already open (call EndFile or AbortFile)";
+                return false;
+            }
+
+            PicoCalcFatEntry parent;
+            byte[] name11;
+            if (!Locate(path, out parent, out name11))
+            {
+                return false;
+            }
+
+            if (!InvalidateFsInfo())
+            {
+                return false;
+            }
+
+            _pieceExists = _slotFound;
+            _pieceOldFirst = 0;
+
+            if (_slotFound)
+            {
+                _pieceEntrySector = _slotSector;
+                _pieceEntryOffset = _slotOffset;
+
+                if (!ReadSector(_pieceEntrySector, _sector))
+                {
+                    return false;
+                }
+
+                byte attributes = _sector[_pieceEntryOffset + 11];
+                if ((attributes & 0x10) != 0)
+                {
+                    _error = "This is a folder: " + path;
+                    return false;
+                }
+
+                if ((attributes & 0x01) != 0)
+                {
+                    _error = "File is read-only: " + path;
+                    return false;
+                }
+
+                _pieceOldFirst = U16(_sector, _pieceEntryOffset + 26);
+                if (_fat32)
+                {
+                    _pieceOldFirst |= U16(_sector, _pieceEntryOffset + 20) << 16;
+                }
+            }
+            else
+            {
+                if (!_freeFound)
+                {
+                    _error = "Folder full (growing a folder is not supported)";
+                    return false;
+                }
+
+                _pieceEntrySector = _freeSector;
+                _pieceEntryOffset = _freeOffset;
+            }
+
+            _pieceName11 = name11;
+            _pieceFirst = 0;
+            _pieceCluster = 0;
+            _pieceSector = 0;
+            _pieceFill = 0;
+            _pieceTotal = 0;
+            _pieceOpen = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Adds the first 'count' bytes of 'data' to the file opened by BeginFile. On an error the file is abandoned
+        /// (the clusters it took are freed, an existing file is untouched), false is returned and nothing is left open.
+        /// </summary>
+        public bool AppendFile(byte[] data, int count)
+        {
+            if (!_pieceOpen)
+            {
+                _error = "No file is open (call BeginFile)";
+                return false;
+            }
+
+            if (data == null || count < 0 || count > data.Length)
+            {
+                _error = "Invalid data or count";
+                AbortFile();
+                return false;
+            }
+
+            int position = 0;
+            while (position < count)
+            {
+                int n = 512 - _pieceFill;
+                if (n > count - position)
+                {
+                    n = count - position;
+                }
+
+                Array.Copy(data, position, _pieceBuf, _pieceFill, n);
+                _pieceFill += n;
+                position += n;
+
+                if (_pieceFill == 512 && !FlushPiece())
+                {
+                    string message = _error;
+                    AbortFile();
+                    _error = message;
+                    return false;
+                }
+            }
+
+            _pieceTotal += (uint)count;
+            return true;
+        }
+
+        /// <summary>Finishes the file: writes the last sector, the FAT, then the directory entry. Returns false on error.</summary>
+        public bool EndFile()
+        {
+            if (!_pieceOpen)
+            {
+                _error = "No file is open (call BeginFile)";
+                return false;
+            }
+
+            if (_pieceFill > 0)
+            {
+                for (int i = _pieceFill; i < 512; i++)
+                {
+                    _pieceBuf[i] = 0;
+                }
+
+                if (!FlushPiece())
+                {
+                    string message = _error;
+                    AbortFile();
+                    _error = message;
+                    return false;
+                }
+            }
+
+            // FAT first, directory entry last
+            if (!FlushFat() || !ReadSector(_pieceEntrySector, _sector))
+            {
+                string message = _error;
+                AbortFile();
+                _error = message;
+                return false;
+            }
+
+            int offset = _pieceEntryOffset;
+
+            if (!_pieceExists)
+            {
+                for (int i = 0; i < 32; i++)
+                {
+                    _sector[offset + i] = 0;
+                }
+
+                for (int i = 0; i < 11; i++)
+                {
+                    _sector[offset + i] = _pieceName11[i];
+                }
+
+                _sector[offset + 11] = 0x20;   // archive
+                PutU16(_sector, offset + 14, FileTime);
+                PutU16(_sector, offset + 16, FileDate);
+            }
+
+            PutU16(_sector, offset + 18, FileDate);
+            PutU16(_sector, offset + 20, _fat32 ? (_pieceFirst >> 16) : 0);
+            PutU16(_sector, offset + 22, FileTime);
+            PutU16(_sector, offset + 24, FileDate);
+            PutU16(_sector, offset + 26, _pieceFirst & 0xFFFF);
+            PutU32(_sector, offset + 28, _pieceTotal);
+
+            if (!WriteSector(_pieceEntrySector, _sector))
+            {
+                string message = _error;
+                AbortFile();
+                _error = message;
+                return false;
+            }
+
+            _pieceOpen = false;
+
+            // The directory now points to the new data: the clusters of the replaced file can be freed
+            if (_pieceExists && _pieceOldFirst >= 2)
+            {
+                if (!FreeChain(_pieceOldFirst) || !FlushFat())
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Abandons the file opened by BeginFile: the clusters it took are freed and an existing file with the same name is
+        /// left as it was. Does nothing (returns true) when no file is open.
+        /// </summary>
+        public bool AbortFile()
+        {
+            if (!_pieceOpen)
+            {
+                return true;
+            }
+
+            _pieceOpen = false;
+            bool ok = FreeChain(_pieceFirst);
+            return FlushFat() && ok;
+        }
+
+        /// <summary>True between BeginFile and EndFile / AbortFile.</summary>
+        public bool IsFileOpen { get { return _pieceOpen; } }
+
+        // Writes the full sector _pieceBuf into the file, taking a new cluster when the current one is full
+        private bool FlushPiece()
+        {
+            if (_pieceCluster == 0 || _pieceSector >= _sectorsPerCluster)
+            {
+                uint[] allocated = AllocateClusters(1);
+                if (allocated == null)
+                {
+                    return false;
+                }
+
+                uint cluster = allocated[0];
+                if (!SetFat(cluster, _fat32 ? 0x0FFFFFFFu : 0xFFFFu))
+                {
+                    return false;
+                }
+
+                if (_pieceCluster != 0)
+                {
+                    if (!SetFat(_pieceCluster, cluster))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    _pieceFirst = cluster;
+                }
+
+                _pieceCluster = cluster;
+                _pieceSector = 0;
+            }
+
+            if (!WriteSector(ClusterToSector(_pieceCluster) + _pieceSector, _pieceBuf))
+            {
+                return false;
+            }
+
+            _pieceSector++;
+            _pieceFill = 0;
+            return true;
         }
 
         /// <summary>Creates or replaces a text file, encoded as UTF-8.</summary>

@@ -181,6 +181,26 @@ console.ReadKey();        // the picture stays until a key is pressed
 console.EndGraphics();
 ```
 
+### Screenshot
+
+| Member | Description |
+|---|---|
+| `ScreenshotBmp(bool cursor)` | A BMP file of the text screen in a `byte[]`: 320 × 320, 4 bits per pixel, the colors of the palette, 51318 bytes. `cursor` = `true` draws the cursor (if `CursorVisible` is `true`) |
+| `WriteScreenshot(PicoCalcBmpSink sink, bool cursor)` | The same file handed piece by piece to `sink`; the text refresh waits until the last piece has been handed over |
+
+Both throw an `InvalidOperationException` in graphics mode: use `canvas.ToBmp()` for what your program drew.
+
+```csharp
+byte[] picture = console.ScreenshotBmp(false);
+if (!fat.WriteFile("SHOT1.BMP", picture))
+{
+    console.WriteLine(fat.ErrorMessage);
+}
+```
+
+The file names are 8.3 names. It is the exact picture of the grid, so it is also a good way to illustrate an article.
+See the [display doc](display.md#screenshots-bmp).
+
 ### Editing a text
 
 To let the user edit a whole text on the screen (a configuration, a note, a script), use `PicoCalcEditor`: it is built

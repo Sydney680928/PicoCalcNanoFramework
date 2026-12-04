@@ -229,6 +229,23 @@ screen.RestoreAfterDirectDrawing();       // wipes the panel, redraws the whole 
 
 With `PicoCalcConsole` use `BeginGraphics()` / `EndGraphics()`, which also pause the console's refresh thread.
 
+### Screenshots (BMP)
+
+The panel cannot be read back (there is no MISO wire), so a screenshot is rebuilt from what the driver knows. The text
+screen gives an exact picture: 320 × 320, 4 bits per pixel with the 16 colors of the palette, 51318 bytes.
+
+| Member | Description |
+|---|---|
+| `ToBmp(bool withCursor)` | The whole BMP file in a `byte[]` (`PicoCalcTextScreen.BmpFileSize` bytes), ready for `PicoCalcFat.WriteFile`. It shows what the grid holds now, even what has not been drawn yet. `withCursor` draws the cursor |
+| `WriteBmp(PicoCalcBmpSink sink, bool withCursor)` | The same file handed piece by piece to `sink`, never all in memory |
+
+`PicoCalcBmpSink` is `delegate void PicoCalcBmpSink(byte[] data, int count)`: the first `count` bytes of `data` are the
+next bytes of the file, and `data` is reused as soon as the method returns.
+
+With a `PicoCalcConsole`, use `console.ScreenshotBmp(cursor)` (below, in the console doc): it takes the console lock.
+`PicoCalcCanvas` has `ToBmp()` and `WriteBmp(sink)` too (24 bits per pixel, see below). A screenshot of the text screen is
+wrong in graphics mode, where the panel shows what the program drew: save your canvas instead.
+
 ## `PicoCalcCanvas`: draw in memory, send at once
 
 A canvas is an RGB565 buffer (`width × height × 2` bytes: 140 × 140 is 39 KB). It is the fast way to draw
@@ -270,6 +287,8 @@ canvas.DrawTo(display, 90, 170);                            // one transfer to t
 | `DrawCanvas(source, x, y)` | Copies another canvas (opaque) |
 | `DrawCanvas(source, x, y, transparentRgb)` | Copies another canvas, skipping pixels of the transparent color |
 | `DrawTo(display, x, y)` | Sends the whole canvas to the screen at `(x, y)` |
+| `ToBmp()` | The canvas as a 24-bit BMP file in a `byte[]` (a 120 × 120 canvas gives 43 KB), ready for `PicoCalcFat.WriteFile` |
+| `WriteBmp(PicoCalcBmpSink sink)` | The same file handed piece by piece to `sink` (blocks of about 4 KB), for a canvas too big to have its file in memory next to it |
 
 **Memory:** a full-screen canvas (320 × 320 × 2 = 200 KB) does not fit in the RAM of most Picos. Use zones or
 sprites. Colors are stored with 5/6/5 bits.

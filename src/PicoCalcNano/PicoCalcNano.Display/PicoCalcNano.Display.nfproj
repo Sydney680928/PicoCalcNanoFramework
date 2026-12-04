@@ -19,6 +19,7 @@
   </PropertyGroup>
   <Import Project="$(NanoFrameworkProjectSystemPath)NFProjectSystem.props" Condition="Exists('$(NanoFrameworkProjectSystemPath)NFProjectSystem.props')" />
   <ItemGroup>
+    <Compile Include="PicoCalcBmp.cs" />
     <Compile Include="PicoCalcCanvas.cs" />
     <Compile Include="PicoCalcDisplay.cs" />
     <Compile Include="PicoCalcFont.cs" />

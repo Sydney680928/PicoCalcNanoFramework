@@ -42,6 +42,9 @@
 //     the platform the program runs on). The constructors without a frequency use it.
 //   - Software SPI (bit-banging on GP10/GP11): ~200 bytes/s, kept only as a fallback.
 //
+// Shadow mode (a tool for screenshots, off by default): EnableShadow() keeps a copy of the panel memory (200 KB) of
+// everything sent to the screen, WriteBmp(sink) turns it into a BMP file. See EnableShadow.
+//
 // NuGet packages needed: nanoFramework.System.Device.Spi, nanoFramework.System.Device.Gpio,
 // nanoFramework.Runtime.Native (to know the platform)
 //
@@ -138,6 +141,13 @@ namespace PicoCalcNano
         }
 
         private byte[] _chunk;             // work buffer used to send large buffers piece by piece
+
+        // Shadow mode: a copy of the panel memory (lines 0 to 319, 2 bytes per pixel as sent to the panel)
+        private byte[] _shadow;
+        private bool _shadowWrite;         // the data being sent goes to the panel memory (after a Memory Write command)
+        private int _shX0, _shY0, _shX1, _shY1;   // window of the last SetWindow
+        private int _shPos;                // bytes already written in that window since the Memory Write command
+        private int _scrollStart;          // first displayed memory line (the last SetScrollStart)
 
         // Standard MIPI DCS commands
         private const byte CmdSwReset = 0x01;
@@ -645,6 +655,7 @@ namespace PicoCalcNano
         /// </summary>
         public void SetScrollStart(int line)
         {
+            _scrollStart = line;
             WriteCommand(0x37, new byte[] { (byte)(line >> 8), (byte)(line & 0xFF) });
         }
 
@@ -714,6 +725,11 @@ namespace PicoCalcNano
 
         public void SetWindow(int x0, int y0, int x1, int y1)
         {
+            _shX0 = x0;
+            _shY0 = y0;
+            _shX1 = x1;
+            _shY1 = y1;
+
             if (!WindowCache || x0 != _winX0 || x1 != _winX1)
             {
                 _address[0] = (byte)(x0 >> 8);
@@ -734,6 +750,174 @@ namespace PicoCalcNano
                 WriteCommand(CmdPageAddress, _address);
                 _winY0 = y0;
                 _winY1 = y1;
+            }
+        }
+
+        // ---- shadow mode (screenshots) ------------------------------------------------------
+
+        /// <summary>True while the shadow copy of the panel memory is kept (see EnableShadow).</summary>
+        public bool ShadowEnabled { get { return _shadow != null; } }
+
+        /// <summary>EnableShadow(32768).</summary>
+        public bool EnableShadow()
+        {
+            return EnableShadow(32768);
+        }
+
+        /// <summary>
+        /// Starts keeping a copy of everything that is sent to the panel (320 x 320 x 2 bytes = 200 KB), so that WriteBmp
+        /// can make a screenshot of any display, text, canvas or direct drawing. A tool, not for every day: drawing
+        /// gets a little slower (about 10 to 20 %). Returns false, and nothing changes, if there is not room for
+        /// the copy plus 'reserve' bytes left for the program (the memory is compacted first), or if Use16Bit is false.
+        /// The copy starts black: what is already on the panel is not known, so draw the screen again after enabling
+        /// (clear the console, or EndGraphics, then draw).
+        /// </summary>
+        public bool EnableShadow(int reserve)
+        {
+            if (_shadow != null)
+            {
+                return true;
+            }
+
+            if (!Use16Bit)
+            {
+                return false;
+            }
+
+            int size = Width * Height * 2;
+
+            try
+            {
+                long free = (long)nanoFramework.Runtime.Native.GC.Run(true);
+                if (free < (long)size + reserve)
+                {
+                    return false;
+                }
+
+                _shadow = new byte[size];
+            }
+            catch
+            {
+                _shadow = null;   // not enough memory in one piece
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Stops keeping the copy and gives its memory back.</summary>
+        public void DisableShadow()
+        {
+            _shadow = null;
+            _shadowWrite = false;
+        }
+
+        // Copies pixel data that goes to the panel into the shadow, following the window and the wrap-around of the
+        // controller memory. Whole rows of a full-width window are contiguous in the shadow: one copy.
+        private void ShadowStore(byte[] data, int count)
+        {
+            int w = _shX1 - _shX0 + 1;
+            int h = _shY1 - _shY0 + 1;
+
+            if (w <= 0 || h <= 0 || _shX0 < 0 || _shX1 >= Width || _shY0 < 0 || _shY1 >= Height)
+            {
+                return;   // not in the part of the memory that the shadow holds
+            }
+
+            int rowBytes = w * 2;
+            int total = rowBytes * h;
+            int done = 0;
+
+            while (done < count)
+            {
+                if (_shPos >= total)
+                {
+                    _shPos = 0;
+                }
+
+                int n;
+
+                if (w == Width)
+                {
+                    n = total - _shPos;
+                    if (n > count - done)
+                    {
+                        n = count - done;
+                    }
+
+                    Array.Copy(data, done, _shadow, _shY0 * Width * 2 + _shPos, n);
+                }
+                else
+                {
+                    int row = _shPos / rowBytes;
+                    int col = _shPos - row * rowBytes;
+                    n = rowBytes - col;
+                    if (n > count - done)
+                    {
+                        n = count - done;
+                    }
+
+                    Array.Copy(data, done, _shadow, ((_shY0 + row) * Width + _shX0) * 2 + col, n);
+                }
+
+                _shPos += n;
+                done += n;
+            }
+        }
+
+        /// <summary>
+        /// The panel as a BMP file (320 x 320, 16 bits per pixel, RGB565, about 205 KB), handed piece by piece to 'sink'
+        /// (see PicoCalcBmpSink; PicoCalcFat.BeginFile / AppendFile / EndFile can write it to the SD card). It is what
+        /// the panel shows, with the hardware scroll applied. Throws an InvalidOperationException if EnableShadow was
+        /// not called. Not thread-safe: call it when nothing else is drawing (PicoCalcConsole.WritePanelScreenshot
+        /// takes the console lock).
+        /// </summary>
+        public void WriteBmp(PicoCalcBmpSink sink)
+        {
+            if (_shadow == null)
+            {
+                throw new InvalidOperationException();
+            }
+
+            const int HeaderSize = PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize + 12;   // + 3 masks
+            int rowBytes = Width * 2;
+            int imageSize = rowBytes * Height;
+
+            byte[] header = new byte[HeaderSize];
+            PicoCalcBmp.WriteHeaders(header, 0, Width, Height, 16, 0, HeaderSize + imageSize, imageSize);
+            PicoCalcBmp.PutInt(header, 10, HeaderSize);                                   // pixel data offset
+            PicoCalcBmp.PutInt(header, PicoCalcBmp.FileHeaderSize + 16, 3);               // BI_BITFIELDS
+            PicoCalcBmp.PutInt(header, PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize, 0xF800);
+            PicoCalcBmp.PutInt(header, PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize + 4, 0x07E0);
+            PicoCalcBmp.PutInt(header, PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize + 8, 0x001F);
+            sink(header, HeaderSize);
+
+            const int RowsPerBlock = 8;
+            byte[] block = new byte[RowsPerBlock * rowBytes];
+            int y = Height - 1;   // a BMP stores the bottom row first
+
+            while (y >= 0)
+            {
+                int rows = 0;
+
+                while (rows < RowsPerBlock && y >= 0)
+                {
+                    // Row y of the panel is memory line (y + scroll start) % 320
+                    int source = ((y + _scrollStart) % Height) * rowBytes;
+                    int target = rows * rowBytes;
+
+                    // The panel takes the high byte first, a BMP word is stored low byte first: swap the two bytes
+                    for (int k = 0; k < rowBytes; k += 2)
+                    {
+                        block[target + k] = _shadow[source + k + 1];
+                        block[target + k + 1] = _shadow[source + k];
+                    }
+
+                    rows++;
+                    y--;
+                }
+
+                sink(block, rows * rowBytes);
             }
         }
 
@@ -792,6 +976,11 @@ namespace PicoCalcNano
         // Send the first 'count' bytes of 'data'
         private void SendBytes(byte[] data, int count)
         {
+            if (_shadowWrite && _dcLevel && _shadow != null)
+            {
+                ShadowStore(data, count);
+            }
+
             if (_spi != null)
             {
                 int limit = MaxSpiTransfer;
@@ -865,12 +1054,19 @@ namespace PicoCalcNano
 
         private void WriteCommand(byte command)
         {
+            _shadowWrite = false;
             _oneByte[0] = command;
 
             SetDc(false);
             Select();
             SendBytes(_oneByte);
             Deselect();
+
+            if (command == CmdMemoryWrite)
+            {
+                _shPos = 0;
+                _shadowWrite = true;   // the data that follows goes to the panel memory
+            }
         }
 
         private void WriteCommand(byte command, byte[] data)

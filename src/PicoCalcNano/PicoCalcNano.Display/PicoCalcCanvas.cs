@@ -18,6 +18,8 @@
 // screen in ONE transfer with DrawTo(). This is much faster than drawing shape by shape on the
 // display, where every call costs a few milliseconds.
 //
+// Screenshot: ToBmp / WriteBmp save the canvas as a 24-bit BMP file (see PicoCalcBmp.cs).
+//
 // Memory: width x height x 2 bytes (e.g. 120x120 = 28 KB, 320x320 = 200 KB: too big for most Picos).
 // Colors are 0xRRGGBB (see PicoCalcColors); the canvas keeps 5/6/5 bits.
 // All drawing is clipped to the canvas.
@@ -456,6 +458,89 @@ namespace PicoCalcNano
             }
 
             display.WriteRaw(x, y, _width, _height, converted);
+        }
+
+        // ---- BMP file -------------------------------------------------------------------
+
+        private int BmpRowBytes { get { return (_width * 3 + 3) & ~3; } }   // rows are padded to a multiple of 4 bytes
+
+        /// <summary>
+        /// The canvas as a 24-bit BMP file (a 120 x 120 canvas gives 43 KB), ready for PicoCalcFat.WriteFile. The
+        /// 5/6/5 bits of each pixel are spread over 8 bits (white stays white). For a big canvas, whose file would
+        /// not fit in memory next to it, use WriteBmp.
+        /// </summary>
+        public byte[] ToBmp()
+        {
+            int rowBytes = BmpRowBytes;
+            int headerSize = PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize;
+            int imageSize = rowBytes * _height;
+            byte[] file = new byte[headerSize + imageSize];
+
+            PicoCalcBmp.WriteHeaders(file, 0, _width, _height, 24, 0, file.Length, imageSize);
+
+            for (int y = 0; y < _height; y++)
+            {
+                BmpPixelRow(y, file, headerSize + (_height - 1 - y) * rowBytes);
+            }
+
+            return file;
+        }
+
+        /// <summary>
+        /// Same file as ToBmp, given piece by piece to 'sink' (a header, then blocks of rows of about 4 KB), so that it
+        /// is never all in memory at once. See PicoCalcBmpSink.
+        /// </summary>
+        public void WriteBmp(PicoCalcBmpSink sink)
+        {
+            int rowBytes = BmpRowBytes;
+            int headerSize = PicoCalcBmp.FileHeaderSize + PicoCalcBmp.InfoHeaderSize;
+            int imageSize = rowBytes * _height;
+
+            byte[] header = new byte[headerSize];
+            PicoCalcBmp.WriteHeaders(header, 0, _width, _height, 24, 0, headerSize + imageSize, imageSize);
+            sink(header, headerSize);
+
+            int rowsPerBlock = 4096 / rowBytes;
+            if (rowsPerBlock < 1)
+            {
+                rowsPerBlock = 1;
+            }
+
+            byte[] block = new byte[rowsPerBlock * rowBytes];   // the padding bytes stay 0
+            int y = _height - 1;
+
+            while (y >= 0)
+            {
+                int rows = 0;
+
+                while (rows < rowsPerBlock && y >= 0)
+                {
+                    BmpPixelRow(y, block, rows * rowBytes);
+                    rows++;
+                    y--;
+                }
+
+                sink(block, rows * rowBytes);
+            }
+        }
+
+        // The pixels of row y as blue, green, red bytes
+        private void BmpPixelRow(int y, byte[] buffer, int offset)
+        {
+            int si = y * _width * 2;
+
+            for (int x = 0; x < _width; x++)
+            {
+                int hi = _data[si++];
+                int lo = _data[si++];
+                int r = hi >> 3;
+                int g = ((hi & 0x07) << 3) | (lo >> 5);
+                int b = lo & 0x1F;
+
+                buffer[offset++] = (byte)((b << 3) | (b >> 2));
+                buffer[offset++] = (byte)((g << 2) | (g >> 4));
+                buffer[offset++] = (byte)((r << 3) | (r >> 2));
+            }
         }
 
         // ---- helpers --------------------------------------------------------------------

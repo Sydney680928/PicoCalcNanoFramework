@@ -131,6 +131,7 @@ If `Init()` fails, the message lists what happened at each clock tried (250 kHz,
 |---|---|
 | `WriteFile(path, byte[] data)` | Creates the file, or replaces it if it exists. The parent folder must exist |
 | `WriteAllText(path, string text)` | Same, with UTF-8 text |
+| `BeginFile(path)`, `AppendFile(byte[] data, int count)`, `EndFile()`, `AbortFile()`, `IsFileOpen` | Write a file piece by piece, see below |
 | `DeleteFile(path)` | Deletes a file and frees its clusters |
 | `CreateDirectory(path)` | Creates a folder (with its `.` and `..` entries) |
 | `DeleteDirectory(path)` | Deletes an **empty** folder (refused otherwise) |
@@ -138,6 +139,52 @@ If `Init()` fails, the message lists what happened at each clock tried (250 kHz,
 | `FileDate`, `FileTime`, `SetTimestamp(y, m, d, h, min, s)` | Date and time stored in the files that are written |
 
 Paths use `/` or `\`, relative to the root: `"HELLO.TXT"`, `"TEST/NOTE.TXT"`. Matching is case-insensitive.
+
+### Writing a file piece by piece
+
+`WriteFile` needs the whole file in memory. For a file that is too big for that (a 200 KB screenshot, a long log), write it
+in pieces:
+
+```csharp
+if (!fat.BeginFile("DATA.BIN"))
+{
+    Debug.WriteLine(fat.ErrorMessage);
+    return;
+}
+
+byte[] block = new byte[1024];
+for (int i = 0; i < 100; i++)
+{
+    // ... fill 'block' ...
+    if (!fat.AppendFile(block, block.Length))
+    {
+        Debug.WriteLine(fat.ErrorMessage);   // the file has been abandoned, nothing is left open
+        return;
+    }
+}
+
+if (!fat.EndFile())
+{
+    Debug.WriteLine(fat.ErrorMessage);
+}
+```
+
+| Member | Description |
+|---|---|
+| `BeginFile(path)` | Starts a file (same names and rules as `WriteFile`). An existing file with the same name is not touched until `EndFile` |
+| `AppendFile(data, count)` | Adds the first `count` bytes of `data` (any size, even 1 byte). The bytes are grouped in a 512-byte sector before they go to the card, and a cluster is taken from the FAT each time one is full |
+| `EndFile()` | Writes the last sector, the FAT, then the directory entry, and frees the clusters of the file it replaces |
+| `AbortFile()` | Abandons the file: its clusters are freed and an existing file with that name stays as it was. Does nothing if no file is open |
+| `IsFileOpen` | `true` between `BeginFile` and `EndFile` / `AbortFile` |
+
+- If `AppendFile` fails (card full, write error), the file is abandoned for you: `ErrorMessage` says why and
+  `IsFileOpen` is `false`.
+- The file only exists in the directory after `EndFile`. If the power goes off before, the clusters taken so far are
+  lost (a disk check on a computer gives them back), and a file that was being replaced is intact.
+- **One file at a time**, and no other write operation (`WriteFile`, `DeleteFile`, `Rename`...) between `BeginFile`
+  and `EndFile`. Reading is fine.
+- To receive a stream from code that gives a file piece by piece (a `PicoCalcBmpSink`, for instance), call
+  `AppendFile` from the method that receives the pieces.
 
 ### Names
 
@@ -194,4 +241,5 @@ Speeding up the writes is planned for a later version.
    walk the string from the start (the cost grows with the square of the length). To process a large text, convert it
    first with `ToCharArray()` (the driver does this when writing). Avoid building large texts with `+=` too.
 5. **Memory:** `WriteAllText` of a 34 000-character text needs the string (twice its length in bytes) and its UTF-8 copy.
-   For large files build a `byte[]` and call `WriteFile` instead.
+   For large files build a `byte[]` and call `WriteFile` instead, or write the file piece by piece with `BeginFile`,
+   `AppendFile` and `EndFile`, which never need more than one sector of memory.

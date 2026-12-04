@@ -344,6 +344,55 @@ namespace PicoCalcNano
             }
         }
 
+        /// <summary>
+        /// A screenshot of the text screen as a BMP file (320 x 320, 4 bits per pixel, the colors of the palette, 51318
+        /// bytes), ready for PicoCalcFat.WriteFile. cursor = true draws the cursor (if CursorVisible is true). It
+        /// throws an InvalidOperationException in graphics mode, where the panel shows what the program drew: save
+        /// your PicoCalcCanvas with canvas.ToBmp() instead.
+        /// </summary>
+        public byte[] ScreenshotBmp(bool cursor)
+        {
+            lock (_lock)
+            {
+                CheckTextMode();
+                return _screen.ToBmp(cursor && _cursorEnabled);
+            }
+        }
+
+        /// <summary>
+        /// Same file as ScreenshotBmp, given piece by piece to 'sink' (see PicoCalcBmpSink), when there is not room for
+        /// the whole file in memory. The text refresh waits until the last piece has been handed over.
+        /// </summary>
+        public void WriteScreenshot(PicoCalcBmpSink sink, bool cursor)
+        {
+            lock (_lock)
+            {
+                CheckTextMode();
+                _screen.WriteBmp(sink, cursor && _cursorEnabled);
+            }
+        }
+
+        /// <summary>
+        /// A screenshot of what the panel shows (text, canvases, direct drawing) as a BMP file, 16 bits per pixel, handed
+        /// piece by piece to 'sink' under the console lock. Needs Display.EnableShadow() to have been called and
+        /// succeeded (otherwise an InvalidOperationException is thrown); see PicoCalcDisplay.WriteBmp.
+        /// </summary>
+        public void WritePanelScreenshot(PicoCalcBmpSink sink)
+        {
+            lock (_lock)
+            {
+                _display.WriteBmp(sink);
+            }
+        }
+
+        private void CheckTextMode()
+        {
+            if (_graphics)
+            {
+                throw new InvalidOperationException();
+            }
+        }
+
         /// <summary>Enter graphics mode: the text refresh is paused so that you can draw on Display
         /// (screen coordinates 0..319). Call EndGraphics() to get the text screen back as it was.</summary>
         public void BeginGraphics()

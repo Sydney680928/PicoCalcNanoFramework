@@ -9,9 +9,17 @@ independently; the repository tag is the highest package version, and the entrie
 
 ### Added
 
-### Changed
-
-### Fixed
+- `PicoCalcNano.SdCard`: `PicoCalcFat.BeginFile(path)`, `AppendFile(data, count)`, `EndFile()`, `AbortFile()` and `IsFileOpen` write a
+  file piece by piece, for files that do not fit in memory. Only a 512-byte sector is held at a time; a replaced file stays
+  intact until `EndFile`, and a failed `AppendFile` frees the clusters it took. Tested on FAT16 and FAT32 images (clusters
+  of 512 bytes to 4 KB, replaced files, aborted writes, empty files) with `fsck.fat` clean. Guide: [docs/sd.md](docs/sd.md).
+- Screenshots as BMP files. The panel cannot be read back, so they are rebuilt from the text screen and from the
+  canvas. `PicoCalcTextScreen.ToBmp(withCursor)` and `WriteBmp(sink, withCursor)` give a 320 x 320 BMP with 4 bits per
+  pixel and the 16 colors of the palette (51318 bytes, exact colors). `PicoCalcConsole.ScreenshotBmp(cursor)` and
+  `WriteScreenshot(sink, cursor)` do the same under the console lock. `PicoCalcCanvas.ToBmp()` and `WriteBmp(sink)` give a
+  24-bit BMP. `PicoCalcBmpSink` receives a file piece by piece, for files that do not fit in memory. The result of
+  `ToBmp` / `ScreenshotBmp` can be written with `PicoCalcFat.WriteFile`. New file `PicoCalcBmp.cs` in
+  `PicoCalcNano.Display`.
 
 ## [0.5.0] - 2026-12-03
 
@@ -29,6 +37,8 @@ and `PicoCalcNano.SdCard` 0.3.0 (NuGet tag `esp32` only, no code change). `PicoC
 - `PicoCalcNano.Display`: `DefaultClockFrequency`, the SPI clock to use. It is found from the platform of the firmware:
   40 MHz on an ESP32 (`Esp32ClockFrequency`), 62.5 MHz on the RP2040 and RP2350 (`PicoClockFrequency`). It can be set
   before the display is created. `PicoCalcNano.Display` therefore depends on the `nanoFramework.Runtime.Native` package.
+
+### Fixed
 
 ### Changed
 
