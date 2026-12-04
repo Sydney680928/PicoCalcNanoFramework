@@ -4,6 +4,8 @@ Small games for the Clockwork **PicoCalc**, written in C# with [.NET nanoFramewo
 [`PicoCalcNano` drivers](../../README.md). The application is a game launcher: pick a game in the menu, play, quit, and
 you are back in the menu. There are two games for now, **Snake** and **Pong**, and more will come.
 
+<img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center">
+
 ## What is in the solution
 
 Open `PicoCalcGames.sln` in Visual Studio (with the nanoFramework extension).
@@ -35,6 +37,8 @@ In the menu, choose a game with **Up** / **Down** and press **Enter**. The `<emp
 
 Eat the food to reach the target of the level, without hitting a wall, the border or yourself.
 
+<img src="../../images/snake.png" title="" alt="PicoCalcGames" data-align="center">
+
 | Key | Action |
 |---|---|
 | Arrows | Change direction |
@@ -50,6 +54,8 @@ Eat the food to reach the target of the level, without hitting a wall, the borde
 ## Pong
 
 You (left paddle, cyan) play against the CPU (right paddle, yellow). The first to 7 points wins.
+
+<img src="../../images/pong.png" title="" alt="PicoCalcGames" data-align="center">
 
 | Key | Action |
 |---|---|
