@@ -57,6 +57,8 @@ Press a function key to start a demo. F6, F7 and F8 are Shift + F1, Shift + F2 a
 Columns of characters fall down the screen. **+** and **-** change the number of columns; any other key stops the
 animation and shows timing measures, then a second key ends the program.
 
+<img src="../../images/matrix.gif" alt="The PicoCalcNano demo menu on a PicoCalc" width="400">
+
 It shows how to draw fast: the characters are converted into pixels once, then each column is rebuilt in memory and sent
 to the display in a single transfer with `PicoCalcDisplay.WriteRaw`.
 
