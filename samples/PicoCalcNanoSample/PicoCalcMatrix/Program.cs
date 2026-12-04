@@ -39,7 +39,6 @@ namespace PicoCalcMatrix
     {
         private const int Columns = 40;                 // 320 / 8
         private const int Rows = 20;                    // 320 / 16
-        private const int SpiClock = 62500000;          // try 25000000 or 40000000 to see if the speed changes
         private const int TickMs = 30;                  // duration of one animation step
         private const int StartMaxColumns = 20;         // columns falling at the same time (adjusted with + and -)
         private const int MinLength = 6;                // trail length in cells
@@ -76,7 +75,7 @@ namespace PicoCalcMatrix
             // Gives the debugger time to take over
             Thread.Sleep(3000);
 
-            PicoCalcDisplay display = new PicoCalcDisplay(SpiClock);
+            PicoCalcDisplay display = new PicoCalcDisplay();
             PicoCalcKeyboard keyboard = null;
 
             try

@@ -40,7 +40,7 @@ namespace PicoCalcDemo
 
         public Ui()
         {
-            Display = new PicoCalcDisplay(62500000);
+            Display = new PicoCalcDisplay();
 
             try
             {

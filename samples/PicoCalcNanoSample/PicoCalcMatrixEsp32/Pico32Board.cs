@@ -61,9 +61,6 @@ namespace PicoCalcMatrix
             PicoCalcDisplay.PinCs = DisplayCs;
             PicoCalcDisplay.PinDc = DisplayDc;
             PicoCalcDisplay.PinRst = DisplayRst;
-
-            //PicoCalcSound.PinLeft = SoundLeft;
-            //PicoCalcSound.PinRight = SoundRight;
         }
     }
 }

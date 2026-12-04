@@ -29,7 +29,7 @@ namespace PicoCalcGames
         {
             Pico32Board.Configure();
 
-            _display = new PicoCalcDisplay(40000000);
+            _display = new PicoCalcDisplay();
             _display.Init();
 
             _keyboard = new PicoCalcKeyboard(1, 0x1F);
