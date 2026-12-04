@@ -235,6 +235,8 @@ namespace SnakeGame
 
                 _healthTimer.Change(Timeout.Infinite, Timeout.Infinite);
             }
+
+            Cleanup();
         }
 
         private void InitLevel(int level)
