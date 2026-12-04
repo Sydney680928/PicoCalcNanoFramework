@@ -65,6 +65,7 @@ namespace SnakeGame
         private Random _random = new();
         private ArrayList _levels = new();
         private GameLevel _gameLevel;
+        private bool _ExitRequested;
 
         public Game()
         {
@@ -137,16 +138,16 @@ namespace SnakeGame
 
             _healthTimer = new Timer(HealthTimerCallback, null, Timeout.Infinite, Timeout.Infinite);
 
-            _levels.Add(new GameLevel(1, 10, 5, 5000, 3, 5));
-            _levels.Add(new GameLevel(2, 15, 5, 4500, 5, 5));
-            _levels.Add(new GameLevel(3, 20, 8, 4000, 5, 5));
-            _levels.Add(new GameLevel(4, 25, 8, 3500, 8, 15));
-            _levels.Add(new GameLevel(5, 30, 10, 3000, 8, 15));
-            _levels.Add(new GameLevel(6, 35, 10, 2500, 8, 15));
-            _levels.Add(new GameLevel(7, 40, 10, 2000, 10, 35));
-            _levels.Add(new GameLevel(8, 45, 15, 1500, 12, 35));
-            _levels.Add(new GameLevel(9, 50, 20, 1000, 15, 55));
-            _levels.Add(new GameLevel(10, 55, 30, 1000, 20, 75));
+            _levels.Add(new GameLevel(10, 5, 5000, 3, 5));
+            _levels.Add(new GameLevel(15, 5, 4500, 5, 5));
+            _levels.Add(new GameLevel(20, 8, 4000, 5, 5));
+            _levels.Add(new GameLevel(25, 8, 3500, 8, 15));
+            _levels.Add(new GameLevel(30, 10, 3000, 8, 15));
+            _levels.Add(new GameLevel(35, 10, 2500, 8, 15));
+            _levels.Add(new GameLevel(40, 10, 2000, 10, 35));
+            _levels.Add(new GameLevel(45, 15, 1500, 10, 35));
+            _levels.Add(new GameLevel(50, 20, 1000, 10, 55));
+            _levels.Add(new GameLevel(55, 30, 1000, 10, 75));
         }
 
         public void Run(PicoCalcDisplay display, PicoCalcKeyboard keyboard, PicoCalcSound sound)
@@ -163,9 +164,6 @@ namespace SnakeGame
             _display.FillRect(310, 0, 10, 320, PicoCalcColors.Blue);
             _display.FillRect(0, 0, 320, 20, PicoCalcColors.Blue);
             _display.FillRect(0, 310, 320, 10, PicoCalcColors.Blue);
-
-            var s = PicoCalcDisplay.MeasureText("PICO SNAKE", 1);
-            _display.DrawText((320 - s) / 2, 2, "PICO SNAKE", PicoCalcColors.White, PicoCalcColors.Blue, 1);
 
             _keyboard.KeyDown += Keyboard_KeyDown;
 
@@ -209,6 +207,9 @@ namespace SnakeGame
 
                     if (!Move(_xPos, _yPos, _shift > 0))
                     {
+                        if (_ExitRequested)
+                            return;
+
                         _sound.PlayEffectAsync(PicoCalcEffect.Fall);
 
                         _gameOver = true;
@@ -278,9 +279,7 @@ namespace SnakeGame
                 DrawWall(x, y);
             }
 
-            DrawScore();
-
-            DrawTarget();
+            DrawInformations();
 
             _shift = _gameLevel.Shift;
 
@@ -392,10 +391,10 @@ namespace SnakeGame
         {
             _lastHealth = _health;
 
-            _display.FillRect(240, 6, 70, 10, PicoCalcColors.Red);
+            _display.FillRect(260, 6, 50, 10, PicoCalcColors.Red);
 
             if (_health > 0)
-                _display.FillRect(240, 6, _health * 7,10, PicoCalcColors.Green);
+                _display.FillRect(260, 6, _health * 5,10, PicoCalcColors.Green);
         }
 
         public bool Move(int x, int y, bool grow)
@@ -420,7 +419,7 @@ namespace SnakeGame
             if (_occupied[index] == PRIZE)
             {            
                 _target--;
-                DrawTarget();
+                DrawInformations();
 
                 if (_target == 0)
                 {
@@ -428,7 +427,28 @@ namespace SnakeGame
                     Thread.Sleep(250);
 
                     _level++;
-                    InitLevel(_level);
+
+                    if (_level > _levels.Count)
+                    {
+                        _healthTimer.Change(Timeout.Infinite, Timeout.Infinite);
+
+                        ShowMessage("ALL LEVELS ARE COMPLETED !", PicoCalcColors.White, PicoCalcColors.Red);
+                        _sound.Play(SERPENTIN_MELODY);
+
+                        ShowMessage("PRESS ANY KEY TO EXIT GAME", PicoCalcColors.White, PicoCalcColors.Red);
+
+                        _lastKey = '\0';
+
+                        while (_lastKey == '\0')
+                            Thread.Sleep(250);
+
+                        _ExitRequested = true;    
+                        return false;
+                    }
+                    else
+                    {
+                        InitLevel(_level);
+                    }
                 }
                 else
                 {
@@ -436,10 +456,10 @@ namespace SnakeGame
 
                     _shift = _gameLevel.Shift;
 
-                    _score += 8;
-                    DrawScore();
+                    _score += _gameLevel.FoodValue;
+                    DrawInformations();
 
-                    _health = 10;
+                    _health = 10;                 
                     DrawHealth();
 
                     _prize = false;
@@ -468,14 +488,13 @@ namespace SnakeGame
             return true;
         }
 
-        private void DrawScore()
+        private void DrawInformations()
         {
-            _display.DrawText(10, 2, _score.ToString("D5"), PicoCalcColors.White, PicoCalcColors.Blue, 1);
-        }
+            var s = _score.ToString("D5");
+            var l = _level.ToString("D2");
+            var t = _target.ToString("D2");
 
-        private void DrawTarget()
-        {
-            _display.DrawText(60, 2, $"L{_level} T{_target}", PicoCalcColors.White, PicoCalcColors.Blue, 1);
+            _display.DrawText(10, 2, $"Score:{s} Level:{l} Target:{t}", PicoCalcColors.White, PicoCalcColors.Blue, 1);
         }
 
         private PicoCalcCanvas MakeSprite(string[] pattern, int color)
@@ -505,7 +524,7 @@ namespace SnakeGame
                 _health = 0;
 
             if (_health < 4)
-                _sound.PlayEffectAsync(PicoCalcEffect.Tick);
+                _sound.PlayEffect(PicoCalcEffect.Tick);
         }
     }
 }

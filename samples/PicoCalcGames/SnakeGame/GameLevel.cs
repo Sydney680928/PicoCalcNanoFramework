@@ -16,16 +16,14 @@ namespace SnakeGame
 {
     internal class GameLevel
     {
-        public readonly int Level;
         public readonly int Walls;
         public readonly int Shift;
         public readonly int HealthSpeed;
         public readonly int Target;
         public readonly int FoodValue;
 
-        public GameLevel(int level, int walls, int shift, int healthSpeed, int target, int foodValue)
+        public GameLevel(int walls, int shift, int healthSpeed, int target, int foodValue)
         {
-            Level = level;
             Walls = walls;
             Shift = shift;
             HealthSpeed = healthSpeed;
