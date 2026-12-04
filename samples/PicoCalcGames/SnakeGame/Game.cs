@@ -65,7 +65,7 @@ namespace SnakeGame
         private Random _random = new();
         private ArrayList _levels = new();
         private GameLevel _gameLevel;
-        private bool _ExitRequested;
+        private bool _exitRequested;
 
         public Game()
         {
@@ -207,13 +207,14 @@ namespace SnakeGame
 
                     if (!Move(_xPos, _yPos, _shift > 0))
                     {
-                        if (_ExitRequested)
+                        _healthTimer.Change(Timeout.Infinite, Timeout.Infinite);
+
+                        if (_exitRequested)
                             return;
 
                         _sound.PlayEffectAsync(PicoCalcEffect.Fall);
 
                         _gameOver = true;
-                        _healthTimer.Change(Timeout.Infinite, Timeout.Infinite);
                         _level = 1;
                         _stopRun = !ShowGameOverAndWaitForNewGame();
                     }
@@ -442,7 +443,7 @@ namespace SnakeGame
                         while (_lastKey == '\0')
                             Thread.Sleep(250);
 
-                        _ExitRequested = true;    
+                        _exitRequested = true;    
                         return false;
                     }
                     else
