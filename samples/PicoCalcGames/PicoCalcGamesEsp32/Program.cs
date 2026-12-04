@@ -1,4 +1,4 @@
-// Copyright 2026 Stéphane Sibué
+ï»¿// Copyright 2026 StÃ©phane SibuÃ©
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -56,7 +56,7 @@ namespace PicoCalcGames
                 _display.DrawText(10, 5, "PicoCalc", PicoCalcColors.White, PicoCalcColors.Black, 2);
                 _display.DrawText(10, 40, "Small Games", PicoCalcColors.White, PicoCalcColors.Black, 2);
 
-                _display.DrawText(320 - 190, 320 - 20, "(c) Stéphane Sibué 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
+                _display.DrawText(320 - 190, 320 - 20, "(c) StÃ©phane SibuÃ© 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
 
                 var selectedGame = ShowGamesMenu(_display, _keyboard);
 
