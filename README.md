@@ -23,7 +23,8 @@ community project: it is not affiliated with, or endorsed by, Clockwork.
 | `PicoCalcNano.Editor` | 0.1.0 | Full-screen text editor for your programs, with keys that run your code (save, load...) | [docs/editor.md](docs/editor.md) | Done. Needs Console + Keyboard |
 
 The packages are versioned independently; the repository release tag (`v0.5.0`) is the highest package version. See
-[CHANGELOG.md](CHANGELOG.md). A demo project that uses them is in the `samples` folder.
+[CHANGELOG.md](CHANGELOG.md). The `samples` folder holds a demo project that uses them, and
+[PicoCalc Games](samples/PicoCalcGames/README.md), a game launcher with Snake and Pong.
 
 ## Boards
 
