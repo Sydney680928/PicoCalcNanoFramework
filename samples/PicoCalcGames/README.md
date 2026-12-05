@@ -71,6 +71,8 @@ edge, the steeper.
 
 Move your boat to catch the jumpers before they fall into the sea. Each miss adds a shark fin on the right, and the third one ends the game. At 200 and 500 points, the misses are erased.
 
+<img src="../../images/skydrop.png" title="" alt="PicoCalcGames" data-align="center">
+
 | Key | Action |
 |---|---|
 | Left / Right | Move the boat |
