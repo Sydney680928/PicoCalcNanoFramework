@@ -39,7 +39,7 @@ namespace PicoCalcGames
             _games = new string[]
             {   "Snake",
                 "Pong",
-                "<empty>",
+                "SkyDrop",
                 "<empty>",
                 "<empty>",
                 "<empty>",
@@ -66,6 +66,10 @@ namespace PicoCalcGames
 
                     case "Pong":
                         game = new PongGame.Game();
+                        break;
+
+                    case "SkyDrop":
+                        game = new SkyDropGame.Game();
                         break;
                 }
 

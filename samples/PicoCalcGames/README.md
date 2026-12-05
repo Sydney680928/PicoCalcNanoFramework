@@ -2,7 +2,7 @@
 
 Small games for the Clockwork **PicoCalc**, written in C# with [.NET nanoFramework](https://nanoframework.net/) and the
 [`PicoCalcNano` drivers](../../README.md). The application is a game launcher: pick a game in the menu, play, quit, and
-you are back in the menu. There are two games for now, **Snake** and **Pong**, and more will come.
+you are back in the menu. There are three games for now, **Snake**, **Pong** and **SkyDrop**, and more will come.
 
 <img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center">
 
@@ -17,6 +17,7 @@ Open `PicoCalcGames.sln` in Visual Studio (with the nanoFramework extension).
 | `GameInterfaces` | Library | The `IGame` interface that every game implements |
 | `SnakeGame` | Library | Snake |
 | `PongGame` | Library | Pong |
+| `SkyDropGame` | Library | SkyDrop |
 
 The two launchers share the same code. The only difference is that the ESP32 one calls `Pico32Board.Configure()` at the
 start of `Main`: [Pico32Board.cs](PicoCalcGamesEsp32/Pico32Board.cs) routes the pins of the board and gives the pin
@@ -65,6 +66,19 @@ You (left paddle, cyan) play against the CPU (right paddle, yellow). The first t
 
 The ball speeds up as the rally goes on, and the bounce angle depends on where it hits the paddle: the closer to the
 edge, the steeper.
+
+## SkyDrop
+
+Move your boat to catch the jumpers before they fall into the sea. Each miss adds a shark fin on the right, and the third one ends the game. At 200 and 500 points, the misses are erased.
+
+| Key | Action |
+|---|---|
+| Left / Right | Move the boat |
+| A / B | Start game A, or game B (a bit faster, and jumpers may get caught in the palm tree) |
+| Enter | Start, or play again in the same mode |
+| Esc | Quit to the menu |
+
+The game speeds up and more jumpers appear as your score rises.
 
 ## Add a game
 

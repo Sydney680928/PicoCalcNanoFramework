@@ -69,6 +69,7 @@
   <ItemGroup>
     <ProjectReference Include="..\GameInterfaces\GameInterfaces.nfproj" />
     <ProjectReference Include="..\PongGame\PongGame.nfproj" />
+    <ProjectReference Include="..\SkyDropGame\SkyDropGame.nfproj" />
     <ProjectReference Include="..\SnakeGame\SnakeGame.nfproj" />
   </ItemGroup>
   <Import Project="$(NanoFrameworkProjectSystemPath)NFProjectSystem.CSharp.targets" Condition="Exists('$(NanoFrameworkProjectSystemPath)NFProjectSystem.CSharp.targets')" />
