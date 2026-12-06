@@ -9,6 +9,14 @@ independently; the repository tag is the highest package version, and the entrie
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.6.0] - 2026-12-06
+
+### Added
+
 - `PicoCalcNano.SdCard`: `PicoCalcFat.BeginFile(path)`, `AppendFile(data, count)`, `EndFile()`, `AbortFile()` and `IsFileOpen` write a
   file piece by piece, for files that do not fit in memory. Only a 512-byte sector is held at a time; a replaced file stays
   intact until `EndFile`, and a failed `AppendFile` frees the clusters it took. Tested on FAT16 and FAT32 images (clusters
@@ -192,7 +200,8 @@ First release. The five packages are published together on nuget.org in version 
 - Console: `PicoCalcConsole` creates and owns its own display and keyboard. Do not create a `PicoCalcDisplay` or a
   `PicoCalcKeyboard` in the same program (the pins are already open); use `console.Display` instead.
 
-[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.1...v0.3.2
