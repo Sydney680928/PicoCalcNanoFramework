@@ -47,19 +47,19 @@
       <HintPath>..\packages\nanoFramework.System.Text.1.3.42\lib\nanoFramework.System.Text.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Console">
-      <HintPath>..\packages\PicoCalcNano.Console.0.5.0\lib\PicoCalcNano.Console.dll</HintPath>
+      <HintPath>..\packages\PicoCalcNano.Console.0.6.0\lib\PicoCalcNano.Console.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Display">
-      <HintPath>..\packages\PicoCalcNano.Display.0.5.0\lib\PicoCalcNano.Display.dll</HintPath>
+      <HintPath>..\packages\PicoCalcNano.Display.0.6.0\lib\PicoCalcNano.Display.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Editor">
-      <HintPath>..\packages\PicoCalcNano.Editor.0.1.0\lib\PicoCalcNano.Editor.dll</HintPath>
+      <HintPath>..\packages\PicoCalcNano.Editor.0.2.0\lib\PicoCalcNano.Editor.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Keyboard">
       <HintPath>..\packages\PicoCalcNano.Keyboard.0.2.0\lib\PicoCalcNano.Keyboard.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.SdCard">
-      <HintPath>..\packages\PicoCalcNano.SdCard.0.3.0\lib\PicoCalcNano.SdCard.dll</HintPath>
+      <HintPath>..\packages\PicoCalcNano.SdCard.0.5.0\lib\PicoCalcNano.SdCard.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Sound">
       <HintPath>..\packages\PicoCalcNano.Sound.0.4.0\lib\PicoCalcNano.Sound.dll</HintPath>

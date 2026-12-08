@@ -9,9 +9,23 @@ independently; the repository tag is the highest package version, and the entrie
 
 ### Added
 
+- `PicoCalcNano.SdCard`: long file names. Files and folders can be listed, read, created, renamed and deleted with
+  their long name (`PicoCalcFatEntry.LongName`); `Name` stays the short 8.3 alias. Folders now grow when they are full
+  (except the FAT16 root). Guide: [docs/sd.md](docs/sd.md).
+
+- `PicoCalcNano.SdCard`: `PicoCalcFat.OpenRead(path)`, `Seek(position)`, `Read(buffer, count)`,
+  `Read(buffer, offset, count)`, `CloseRead()`, `IsReadOpen`, `ReadLength` and `ReadPosition` read a file piece by piece,
+  from any position, for files that do not fit in memory. Only a 512-byte sector is held. Guide: [docs/sd.md](docs/sd.md).
+
 ### Changed
 
+- `PicoCalcNano.SdCard`: a new name written in lower or mixed case now keeps its case (it was stored in upper case).
+  `Name` is unchanged for 8.3 names, `LongName` shows the case.
+
 ### Fixed
+
+- `PicoCalcNano.SdCard`: replacing a file with `WriteFile` when the card did not have enough free space lost the old
+  content and left the file system inconsistent. The new content is now written before the old one is freed.
 
 ## [0.6.0] - 2026-12-06
 

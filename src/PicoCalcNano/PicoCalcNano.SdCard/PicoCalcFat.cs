@@ -16,14 +16,15 @@
 //
 // What it does:
 //   - finds the first FAT partition in the MBR (or a card formatted without partition table)
-//   - lists directories, opens files and reads them completely
-//   - short names only (8.3, e.g. HELLO.TXT). Long file names are skipped. Matching is case-insensitive.
+//   - lists directories and reads files, completely (ReadFile) or piece by piece (OpenRead / Seek / Read / CloseRead)
+//   - long file names: read and created. A path can use the long name or the short 8.3 name, matching is
+//     case-insensitive.
 //   - paths use '/' (or '\'): "HELLO.TXT", "TEST/NOTE.TXT", "/" for the root
 //
-// Writing: WriteFile / WriteAllText create or replace a file (8.3 name, upper case), BeginFile / AppendFile / EndFile
+// Writing: WriteFile / WriteAllText create or replace a file, BeginFile / AppendFile / EndFile
 // write a file piece by piece (for files that do not fit in memory), DeleteFile,
-// CreateDirectory, DeleteDirectory (empty folders only), Rename (same folder). Not supported yet:
-// growing a full directory, FAT12 (cards under 8 MB), exFAT, creating long file names.
+// CreateDirectory, DeleteDirectory (empty folders only), Rename (same folder). Folders grow when they are full
+// (except the FAT16 root). Not supported: FAT12 (cards under 8 MB), exFAT.
 // No clock on the Pico: the date stored in files is FileDate / FileTime (set them with SetTimestamp).
 // The FAT32 "free clusters" hint is invalidated on the first write.
 //
@@ -47,7 +48,12 @@ namespace PicoCalcNano
     /// <summary>One file or directory found in a directory.</summary>
     public class PicoCalcFatEntry
     {
+        /// <summary>Short 8.3 name, e.g. "MYPROG~1.BIN".</summary>
         public string Name = "";
+
+        /// <summary>Name as a computer shows it, e.g. "My program.bin". Same as Name for a plain 8.3 name.</summary>
+        public string LongName = "";
+
         public bool IsDirectory;
         public uint Size;
         public uint FirstCluster;
@@ -84,13 +90,19 @@ namespace PicoCalcNano
         private bool _slotFound;
         private uint _slotSector;
         private int _slotOffset;
-        private bool _freeFound;
-        private uint _freeSector;
-        private int _freeOffset;
+        private readonly uint[] _runSector = new uint[MaxLfnEntries + 1];   // free entries found for a new name
+        private readonly int[] _runOffset = new int[MaxLfnEntries + 1];
         private const int MaxLfnEntries = 20;
         private readonly uint[] _lfnSector = new uint[MaxLfnEntries];   // long-name entries just before the entry found
         private readonly int[] _lfnOffset = new int[MaxLfnEntries];
         private int _lfnCount;
+
+        // Long name being rebuilt while a directory is read
+        private char[] _longChars;
+        private int _longNext;             // sequence number expected next (0 = all parts read, -1 = nothing usable)
+        private int _longLength;
+        private byte _longChecksum;
+        private byte[] _slotName11;        // short name of the entry found by ScanDirectory
         private bool _itRoot16;
         private uint _itCluster;
         private uint _itIndex;
@@ -103,12 +115,23 @@ namespace PicoCalcNano
         private uint _pieceOldFirst;
         private uint _pieceEntrySector;
         private int _pieceEntryOffset;
-        private byte[] _pieceName11;
+        private uint _pieceParent;          // folder of a new file
+        private string _pieceName;          // name of a new file
         private uint _pieceFirst;           // first cluster of the new data (0 = none yet)
         private uint _pieceCluster;         // cluster being filled (0 = none yet)
         private uint _pieceSector;          // sector in that cluster
         private int _pieceFill;             // bytes in _pieceBuf
         private uint _pieceTotal;           // bytes appended so far
+
+        // File read piece by piece (OpenRead / Seek / Read / CloseRead)
+        private bool _readOpen;
+        private byte[] _readBuf;             // the sector being read, allocated while a file is open
+        private uint _readBufSector;         // card sector held in _readBuf
+        private uint _readFirst;             // first cluster of the file
+        private uint _readSize;
+        private uint _readPosition;
+        private uint _readCluster;           // cluster number _readClusterIndex of the chain
+        private uint _readClusterIndex;
 
         /// <summary>Largest file ReadFile will load in memory, in bytes (the Pico has little RAM).</summary>
         public int MaxReadSize = 65536;
@@ -140,6 +163,7 @@ namespace PicoCalcNano
         /// <summary>Reads the partition table and the boot sector. Returns false on failure (see ErrorMessage).</summary>
         public bool Mount()
         {
+            CloseRead();
             _mounted = false;
             _error = "";
             _fatCacheSector = 0xFFFFFFFF;
@@ -354,6 +378,190 @@ namespace PicoCalcNano
             return DecodeUtf8(data);
         }
 
+        // ---------------------------------------------------------------- reading piece by piece
+
+        /// <summary>True between OpenRead and CloseRead.</summary>
+        public bool IsReadOpen { get { return _readOpen; } }
+
+        /// <summary>Size of the file opened by OpenRead, in bytes (0 if no file is open).</summary>
+        public uint ReadLength { get { return _readOpen ? _readSize : 0; } }
+
+        /// <summary>Position of the next byte that Read will return (0 if no file is open).</summary>
+        public uint ReadPosition { get { return _readOpen ? _readPosition : 0; } }
+
+        /// <summary>
+        /// Opens a file to read it piece by piece, whatever its size (MaxReadSize does not apply). One file at a time:
+        /// a file already opened for reading is closed. Returns false on failure (see ErrorMessage).
+        /// </summary>
+        public bool OpenRead(string path)
+        {
+            CloseRead();
+
+            if (!CheckMounted())
+            {
+                return false;
+            }
+
+            PicoCalcFatEntry entry = Find(path);
+            if (entry == null)
+            {
+                return false;
+            }
+
+            if (entry.IsDirectory)
+            {
+                _error = "This is a folder: " + path;
+                return false;
+            }
+
+            _readBuf = new byte[512];
+            _readBufSector = 0xFFFFFFFF;
+            _readFirst = entry.FirstCluster;
+            _readSize = entry.Size;
+            _readPosition = 0;
+            _readCluster = entry.FirstCluster;
+            _readClusterIndex = 0;
+            _readOpen = true;
+            return true;
+        }
+
+        /// <summary>Moves to a position of the open file, from 0 to ReadLength (the end). Returns false otherwise.</summary>
+        public bool Seek(uint position)
+        {
+            if (!CheckReadOpen())
+            {
+                return false;
+            }
+
+            if (position > _readSize)
+            {
+                _error = "Position " + position + " is after the end of the file (" + _readSize + " bytes)";
+                return false;
+            }
+
+            _readPosition = position;
+            return true;
+        }
+
+        /// <summary>Reads up to count bytes at the start of buffer. See Read(buffer, offset, count).</summary>
+        public int Read(byte[] buffer, int count)
+        {
+            return Read(buffer, 0, count);
+        }
+
+        /// <summary>
+        /// Reads up to count bytes from the current position into buffer, starting at offset, and moves forward.
+        /// Returns the number of bytes read (less than count only at the end of the file, 0 at the end),
+        /// or -1 on error (see ErrorMessage).
+        /// </summary>
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            if (!CheckReadOpen())
+            {
+                return -1;
+            }
+
+            if (buffer == null || offset < 0 || count < 0 || offset > buffer.Length || count > buffer.Length - offset)
+            {
+                _error = "Invalid buffer, offset or count";
+                return -1;
+            }
+
+            uint left = _readSize - _readPosition;
+            if ((uint)count > left)
+            {
+                count = (int)left;
+            }
+
+            uint clusterSize = _sectorsPerCluster * 512;
+            int done = 0;
+
+            while (done < count)
+            {
+                uint index = _readPosition / clusterSize;
+                if (!GoToReadCluster(index))
+                {
+                    return -1;
+                }
+
+                uint inCluster = _readPosition % clusterSize;
+                uint sector = ClusterToSector(_readCluster) + inCluster / 512;
+                if (sector != _readBufSector)
+                {
+                    _readBufSector = 0xFFFFFFFF;
+                    if (!ReadSector(sector, _readBuf))
+                    {
+                        return -1;
+                    }
+
+                    _readBufSector = sector;
+                }
+
+                int inSector = (int)(inCluster % 512);
+                int part = 512 - inSector;
+                if (part > count - done)
+                {
+                    part = count - done;
+                }
+
+                Array.Copy(_readBuf, inSector, buffer, offset + done, part);
+                done += part;
+                _readPosition += (uint)part;
+            }
+
+            return done;
+        }
+
+        /// <summary>Closes the file opened by OpenRead and frees its buffer. Does nothing if no file is open.</summary>
+        public void CloseRead()
+        {
+            _readOpen = false;
+            _readBuf = null;
+        }
+
+        private bool CheckReadOpen()
+        {
+            if (_readOpen)
+            {
+                return true;
+            }
+
+            _error = "No file is open for reading";
+            return false;
+        }
+
+        // Follows the cluster chain up to cluster number 'index' of the open file (from the start when going back).
+        private bool GoToReadCluster(uint index)
+        {
+            if (index < _readClusterIndex)
+            {
+                _readCluster = _readFirst;
+                _readClusterIndex = 0;
+            }
+
+            while (_readClusterIndex < index && _readCluster >= 2 && _readCluster < _endMark)
+            {
+                uint next = NextCluster(_readCluster);
+                if (next == 0)
+                {
+                    break;
+                }
+
+                _readCluster = next;
+                _readClusterIndex++;
+            }
+
+            if (_readClusterIndex == index && _readCluster >= 2 && _readCluster < _endMark)
+            {
+                return true;
+            }
+
+            _error = "Cluster chain ends before the end of the file";
+            _readCluster = _readFirst;
+            _readClusterIndex = 0;
+            return false;
+        }
+
         // UTF-8 decoder (no System.Text package needed). A byte that is not valid UTF-8 is kept as
         // a Latin-1 character; characters outside the 16-bit range come out as several characters.
         private static string DecodeUtf8(byte[] d)
@@ -425,12 +633,11 @@ namespace PicoCalcNano
                     return null;
                 }
 
-                string wanted = part.ToUpper();
                 PicoCalcFatEntry found = null;
                 for (int i = 0; i < entries.Count; i++)
                 {
                     PicoCalcFatEntry e = (PicoCalcFatEntry)entries[i];
-                    if (e.Name.ToUpper() == wanted)
+                    if (SameName(e.LongName, part) || SameName(e.Name, part))
                     {
                         found = e;
                         break;
@@ -453,6 +660,7 @@ namespace PicoCalcNano
         private ArrayList ReadDirEntries(uint cluster)
         {
             ArrayList list = new ArrayList();
+            ResetLongName();
 
             if (cluster == 0 && !_fat32)
             {
@@ -521,15 +729,24 @@ namespace PicoCalcNano
 
                 if (first == 0xE5)
                 {
+                    ResetLongName();
                     continue;               // deleted
                 }
 
                 byte attributes = _sector[offset + 11];
-                if (attributes == 0x0F || (attributes & 0x08) != 0)
+                if (attributes == 0x0F)
                 {
-                    continue;               // long file name part or volume label
+                    AddLongNamePart(offset);
+                    continue;
                 }
 
+                if ((attributes & 0x08) != 0)
+                {
+                    ResetLongName();
+                    continue;               // volume label
+                }
+
+                string longName = TakeLongName(offset);
                 string name = ShortName(offset);
                 if (name == "." || name == "..")
                 {
@@ -538,6 +755,7 @@ namespace PicoCalcNano
 
                 PicoCalcFatEntry entry = new PicoCalcFatEntry();
                 entry.Name = name;
+                entry.LongName = longName != null ? longName : DisplayName(name, _sector[offset + 12]);
                 entry.IsDirectory = (attributes & 0x10) != 0;
                 entry.Size = U32(_sector, offset + 28);
 
@@ -596,9 +814,575 @@ namespace PicoCalcNano
         }
 
 
+        // ---------------------------------------------------------------- long names
+
+        private void ResetLongName()
+        {
+            _longNext = -1;
+        }
+
+        // One long-name entry of _sector. The parts come last first, just before the short entry.
+        private void AddLongNamePart(int offset)
+        {
+            int sequence = _sector[offset] & 0x1F;
+            byte checksum = _sector[offset + 13];
+
+            if ((_sector[offset] & 0x40) != 0 && sequence >= 1 && sequence <= MaxLfnEntries)
+            {
+                if (_longChars == null)
+                {
+                    _longChars = new char[MaxLfnEntries * 13];
+                }
+
+                _longChecksum = checksum;
+                _longNext = sequence;
+                _longLength = sequence * 13;
+            }
+
+            if (_longNext <= 0 || sequence != _longNext || checksum != _longChecksum)
+            {
+                ResetLongName();
+                return;
+            }
+
+            int start = (sequence - 1) * 13;
+            for (int i = 0; i < 13; i++)
+            {
+                char c = (char)U16(_sector, offset + LongCharOffset(i));
+                _longChars[start + i] = c;
+
+                if (c == 0 && start + i < _longLength)
+                {
+                    _longLength = start + i;
+                }
+            }
+
+            _longNext--;
+        }
+
+        // Position of character i (0 to 12) in a long-name entry
+        private static int LongCharOffset(int i)
+        {
+            if (i < 5)
+            {
+                return 1 + 2 * i;
+            }
+
+            return i < 11 ? 14 + 2 * (i - 5) : 28 + 2 * (i - 11);
+        }
+
+        // The long name of the short entry at _sector[offset], or null if it has none (or a damaged one)
+        private string TakeLongName(int offset)
+        {
+            bool complete = _longNext == 0;
+            ResetLongName();
+
+            if (!complete || _longLength == 0)
+            {
+                return null;
+            }
+
+            byte sum = 0;
+            for (int i = 0; i < 11; i++)
+            {
+                sum = (byte)((((sum & 1) != 0) ? 0x80 : 0) + (sum >> 1) + _sector[offset + i]);
+            }
+
+            if (sum != _longChecksum)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < _longLength; i++)
+            {
+                // characters outside the 16-bit range are not supported: the short name is used
+                if (_longChars[i] >= 0xD800 && _longChars[i] <= 0xDFFF)
+                {
+                    return null;
+                }
+            }
+
+            return new string(_longChars, 0, _longLength);
+        }
+
+        // A short name with the "lower case" marks that Windows uses for names such as "notes.txt"
+        private static string DisplayName(string shortName, byte caseFlags)
+        {
+            if ((caseFlags & 0x18) == 0)
+            {
+                return shortName;
+            }
+
+            char[] chars = shortName.ToCharArray();
+            int dot = shortName.IndexOf('.');
+
+            for (int i = 0; i < chars.Length; i++)
+            {
+                bool lower = dot >= 0 && i > dot ? (caseFlags & 0x10) != 0 : (caseFlags & 0x08) != 0;
+                if (lower && chars[i] >= 'A' && chars[i] <= 'Z')
+                {
+                    chars[i] = (char)(chars[i] + 32);
+                }
+            }
+
+            return new string(chars);
+        }
+
+        // Case-insensitive comparison, accented Latin letters included
+        private static bool SameName(string a, string b)
+        {
+            if (a.Length != b.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (Upper(a[i]) != Upper(b[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static char Upper(char c)
+        {
+            if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7))
+            {
+                return (char)(c - 32);
+            }
+
+            return c;
+        }
+
+        // Names that can be created (the rules of Windows)
+        private static bool ValidLongName(string name)
+        {
+            if (name == null || name.Length == 0 || name.Length > 255 || name == "." || name == "..")
+            {
+                return false;
+            }
+
+            char last = name[name.Length - 1];
+            if (last == ' ' || last == '.')
+            {
+                return false;
+            }
+
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                if (c < 0x20 || (c >= 0xD800 && c <= 0xDFFF) || "\\/:*?\"<>|".IndexOf(c) >= 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // True if the name can be stored as a short entry alone: 8.3, with each part in a single case.
+        private static bool IsPlainShortName(string name, out byte caseFlags)
+        {
+            caseFlags = 0;
+            if (ToShortName(name) == null)
+            {
+                return false;
+            }
+
+            int dot = name.LastIndexOf('.');
+            bool baseLower = false, baseUpper = false, extLower = false, extUpper = false;
+
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool lower = c >= 'a' && c <= 'z';
+                bool upper = c >= 'A' && c <= 'Z';
+
+                if (dot >= 0 && i > dot)
+                {
+                    extLower |= lower;
+                    extUpper |= upper;
+                }
+                else
+                {
+                    baseLower |= lower;
+                    baseUpper |= upper;
+                }
+            }
+
+            if ((baseLower && baseUpper) || (extLower && extUpper))
+            {
+                return false;
+            }
+
+            caseFlags = (byte)((baseLower ? 0x08 : 0) | (extLower ? 0x10 : 0));
+            return true;
+        }
+
+        // Number of directory entries needed for a name (long-name parts + the short entry)
+        private static int EntriesFor(string name)
+        {
+            byte caseFlags;
+            return IsPlainShortName(name, out caseFlags) ? 1 : (name.Length + 12) / 13 + 1;
+        }
+
+        // Checks a new name and makes sure the folder has room for it
+        private bool ReserveName(uint dirCluster, string name)
+        {
+            if (!ValidLongName(name))
+            {
+                _error = "Invalid name: " + name;
+                return false;
+            }
+
+            return FindFreeRun(dirCluster, EntriesFor(name));
+        }
+
+        // Finds 'count' consecutive free entries (_runSector / _runOffset), adding clusters to the folder if needed
+        private bool FindFreeRun(uint dirCluster, int count)
+        {
+            int found = 0;
+            bool ended = false;           // the end marker has been passed: everything after it is free
+            bool root16 = dirCluster == 0 && !_fat32;
+            uint cluster = dirCluster == 0 ? _rootCluster : dirCluster;
+
+            while (true)
+            {
+                uint sectors = root16 ? _rootDirSectors : _sectorsPerCluster;
+                uint first = root16 ? _rootDirStart : ClusterToSector(cluster);
+
+                for (uint i = 0; i < sectors; i++)
+                {
+                    if (!ReadSector(first + i, _sector))
+                    {
+                        return false;
+                    }
+
+                    for (int offset = 0; offset < 512; offset += 32)
+                    {
+                        ended |= _sector[offset] == 0x00;
+
+                        if (!ended && _sector[offset] != 0xE5)
+                        {
+                            found = 0;
+                            continue;
+                        }
+
+                        _runSector[found] = first + i;
+                        _runOffset[found] = offset;
+                        found++;
+
+                        if (found == count)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (root16)
+                {
+                    _error = "The root folder is full";
+                    return false;
+                }
+
+                uint next = NextCluster(cluster);
+                if (next == 0)
+                {
+                    return false;
+                }
+
+                if (next >= _endMark)
+                {
+                    next = GrowDirectory(cluster);
+                    if (next == 0)
+                    {
+                        return false;
+                    }
+
+                    ended = true;
+                }
+
+                cluster = next;
+            }
+        }
+
+        // Adds an empty cluster after the last one of a folder. Returns it, or 0 on error.
+        private uint GrowDirectory(uint last)
+        {
+            if (!InvalidateFsInfo())
+            {
+                return 0;
+            }
+
+            uint[] allocated = AllocateClusters(1);
+            if (allocated == null)
+            {
+                return 0;
+            }
+
+            uint cluster = allocated[0];
+            for (int k = 0; k < 512; k++)
+            {
+                _wbuf[k] = 0;
+            }
+
+            // Empty it before it becomes part of the folder
+            for (uint i = 0; i < _sectorsPerCluster; i++)
+            {
+                if (!WriteSector(ClusterToSector(cluster) + i, _wbuf))
+                {
+                    return 0;
+                }
+            }
+
+            if (!SetFat(cluster, _fat32 ? 0x0FFFFFFFu : 0xFFFFu) || !SetFat(last, cluster) || !FlushFat())
+            {
+                return 0;
+            }
+
+            return cluster;
+        }
+
+        // A short entry with everything but the name
+        private byte[] NewEntry(byte attributes, uint cluster, uint size)
+        {
+            byte[] entry = new byte[32];
+            entry[11] = attributes;
+            PutU16(entry, 14, FileTime);
+            PutU16(entry, 16, FileDate);
+            PutU16(entry, 18, FileDate);
+            PutU16(entry, 20, _fat32 ? (cluster >> 16) : 0);
+            PutU16(entry, 22, FileTime);
+            PutU16(entry, 24, FileDate);
+            PutU16(entry, 26, cluster & 0xFFFF);
+            PutU32(entry, 28, size);
+            return entry;
+        }
+
+        private bool CreateEntry(uint dirCluster, string name, byte[] entry)
+        {
+            return CreateEntry(dirCluster, name, entry, 0xFFFFFFFF, 0);
+        }
+
+        // Writes the long-name parts (if needed) and the short entry. The entry at skipSector / skipOffset is about
+        // to be removed (rename): its short name can be used again.
+        private bool CreateEntry(uint dirCluster, string name, byte[] entry, uint skipSector, int skipOffset)
+        {
+            byte caseFlags;
+            bool plain = IsPlainShortName(name, out caseFlags);
+            byte[] name11 = plain ? ToShortName(name) : FindAlias(dirCluster, name, skipSector, skipOffset);
+            if (name11 == null)
+            {
+                return false;
+            }
+
+            int count = EntriesFor(name);
+            if (!FindFreeRun(dirCluster, count))
+            {
+                return false;
+            }
+
+            Array.Copy(name11, 0, entry, 0, 11);
+            entry[12] = caseFlags;
+            byte checksum = ShortNameChecksum(name11);
+
+            // The parts are stored last first, the short entry at the end
+            for (int n = 0; n < count; n++)
+            {
+                if (n == 0 || _runSector[n] != _runSector[n - 1])
+                {
+                    if (!ReadSector(_runSector[n], _sector))
+                    {
+                        return false;
+                    }
+                }
+
+                int offset = _runOffset[n];
+
+                if (n == count - 1)
+                {
+                    Array.Copy(entry, 0, _sector, offset, 32);
+                }
+                else
+                {
+                    FillLongEntry(offset, name, count - 1 - n, n == 0, checksum);
+                }
+
+                if (n == count - 1 || _runSector[n + 1] != _runSector[n])
+                {
+                    if (!WriteSector(_runSector[n], _sector))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        // Long-name entry number 'sequence' (from 1) of a name, in _sector
+        private void FillLongEntry(int offset, string name, int sequence, bool last, byte checksum)
+        {
+            for (int i = 0; i < 32; i++)
+            {
+                _sector[offset + i] = 0;
+            }
+
+            _sector[offset] = (byte)(last ? sequence | 0x40 : sequence);
+            _sector[offset + 11] = 0x0F;
+            _sector[offset + 13] = checksum;
+
+            int start = (sequence - 1) * 13;
+            for (int i = 0; i < 13; i++)
+            {
+                // the name, then one 0, then 0xFFFF
+                int p = start + i;
+                uint c = p < name.Length ? name[p] : (p == name.Length ? 0u : 0xFFFFu);
+                PutU16(_sector, offset + LongCharOffset(i), c);
+            }
+        }
+
+        // The 8.3 alias of a long name: the name itself if it is a free 8.3 name, otherwise "BASE~1.EXT"
+        private byte[] FindAlias(uint dirCluster, string name, uint skipSector, int skipOffset)
+        {
+            byte[] direct = ToShortName(name);
+            if (direct != null)
+            {
+                bool used;
+                if (!ShortNameUsed(dirCluster, direct, skipSector, skipOffset, out used))
+                {
+                    return null;
+                }
+
+                if (!used)
+                {
+                    return direct;
+                }
+            }
+
+            int start = 0;
+            while (start < name.Length && (name[start] == '.' || name[start] == ' '))
+            {
+                start++;
+            }
+
+            int dot = name.LastIndexOf('.');
+            if (dot < start)
+            {
+                dot = -1;
+            }
+
+            byte[] baseChars = AliasPart(name, start, dot < 0 ? name.Length : dot, 8);
+            byte[] extension = dot < 0 ? new byte[0] : AliasPart(name, dot + 1, name.Length, 3);
+
+            for (int number = 1; number < 1000000; number++)
+            {
+                string tail = "~" + number;
+                int keep = 8 - tail.Length;
+                if (keep > baseChars.Length)
+                {
+                    keep = baseChars.Length;
+                }
+
+                byte[] alias = new byte[11];
+                for (int i = 0; i < 11; i++)
+                {
+                    alias[i] = 0x20;
+                }
+
+                Array.Copy(baseChars, 0, alias, 0, keep);
+                for (int i = 0; i < tail.Length; i++)
+                {
+                    alias[keep + i] = (byte)tail[i];
+                }
+
+                Array.Copy(extension, 0, alias, 8, extension.Length);
+
+                bool used;
+                if (!ShortNameUsed(dirCluster, alias, skipSector, skipOffset, out used))
+                {
+                    return null;
+                }
+
+                if (!used)
+                {
+                    return alias;
+                }
+            }
+
+            _error = "No free short name for " + name;
+            return null;
+        }
+
+        // Up to 'max' characters of name[from..to] made valid for a short name (spaces and dots removed)
+        private static byte[] AliasPart(string name, int from, int to, int max)
+        {
+            byte[] part = new byte[max];
+            int n = 0;
+
+            for (int i = from; i < to && n < max; i++)
+            {
+                char c = Upper(name[i]);
+                if (c != ' ' && c != '.')
+                {
+                    part[n++] = (byte)(ValidNameChar(c) ? c : '_');
+                }
+            }
+
+            byte[] result = new byte[n];
+            Array.Copy(part, result, n);
+            return result;
+        }
+
+        private bool ShortNameUsed(uint dirCluster, byte[] name11, uint skipSector, int skipOffset, out bool used)
+        {
+            used = false;
+            IterStart(dirCluster);
+
+            uint sector;
+            while ((sector = IterNext()) != 0xFFFFFFFF)
+            {
+                if (!ReadSector(sector, _sector))
+                {
+                    return false;
+                }
+
+                for (int offset = 0; offset < 512; offset += 32)
+                {
+                    if (_sector[offset] == 0x00)
+                    {
+                        return true;
+                    }
+
+                    if (_sector[offset] == 0xE5 || _sector[offset + 11] == 0x0F ||
+                        (sector == skipSector && offset == skipOffset))
+                    {
+                        continue;
+                    }
+
+                    int i = 0;
+                    while (i < 11 && _sector[offset + i] == name11[i])
+                    {
+                        i++;
+                    }
+
+                    if (i == 11)
+                    {
+                        used = true;
+                        return true;
+                    }
+                }
+            }
+
+            return true;
+        }
+
         // ---------------------------------------------------------------- writing
 
-        /// <summary>Creates a file, or replaces it if it exists (8.3 name, e.g. "NOTE.TXT" or "TEST/NOTE.TXT";
+        /// <summary>Creates a file, or replaces it if it exists (e.g. "NOTE.TXT" or "My notes/Shopping list.txt";
         /// the parent folder must exist). Returns false on error (see ErrorMessage).</summary>
         public bool WriteFile(string path, byte[] data)
         {
@@ -641,13 +1425,6 @@ namespace PicoCalcNano
                 }
             }
 
-            byte[] name11 = ToShortName(fileName);
-            if (name11 == null)
-            {
-                _error = "Invalid name (8.3, letters, digits, _ - ~): " + fileName;
-                return false;
-            }
-
             PicoCalcFatEntry dir = Find(parent);
             if (dir == null)
             {
@@ -665,14 +1442,15 @@ namespace PicoCalcNano
                 return false;
             }
 
-            if (!ScanDirectory(dir.FirstCluster, name11))
+            if (!ScanDirectory(dir.FirstCluster, fileName))
             {
                 return false;
             }
 
             bool exists = _slotFound;
-            uint entrySector;
-            int entryOffset;
+            uint entrySector = 0;
+            int entryOffset = 0;
+            uint oldFirst = 0;
 
             if (exists)
             {
@@ -697,30 +1475,23 @@ namespace PicoCalcNano
                     return false;
                 }
 
-                uint oldFirst = U16(_sector, entryOffset + 26);
+                // The old content is only freed once the new one is in place
+                oldFirst = U16(_sector, entryOffset + 26);
                 if (_fat32)
                 {
                     oldFirst |= U16(_sector, entryOffset + 20) << 16;
                 }
-
-                if (!FreeChain(oldFirst))
-                {
-                    return false;
-                }
             }
             else
             {
-                if (!_freeFound)
+                // Make room for the name first: the folder may have to grow
+                if (!ReserveName(dir.FirstCluster, fileName))
                 {
-                    _error = "Folder full (growing a folder is not supported)";
                     return false;
                 }
-
-                entrySector = _freeSector;
-                entryOffset = _freeOffset;
             }
 
-            // Allocate and link the clusters
+            // Find the clusters first: if the card is full, nothing has been changed
             uint clusterBytes = _sectorsPerCluster * 512;
             uint needed = ((uint)data.Length + clusterBytes - 1) / clusterBytes;
             uint[] clusters = null;
@@ -734,21 +1505,52 @@ namespace PicoCalcNano
                     return false;
                 }
 
-                uint endOfChain = _fat32 ? 0x0FFFFFFFu : 0xFFFFu;
-                for (uint i = 0; i < needed; i++)
-                {
-                    if (!SetFat(clusters[i], i + 1 < needed ? clusters[i + 1] : endOfChain))
-                    {
-                        return false;
-                    }
-                }
-
                 firstCluster = clusters[0];
             }
 
-            // Write the data
+            // Data and FAT first, directory entry last
+            bool written = WriteClusters(data, clusters) && FlushFat() &&
+                (exists ? UpdateEntry(entrySector, entryOffset, firstCluster, (uint)data.Length)
+                        : CreateEntry(dir.FirstCluster, fileName, NewEntry(0x20, firstCluster, (uint)data.Length)));
+
+            if (!written)
+            {
+                // Give the new clusters back, the old file is untouched
+                string message = _error;
+                FreeChain(firstCluster);
+                FlushFat();
+                _error = message;
+                return false;
+            }
+
+            // The directory now points to the new data: the clusters of the replaced file can be freed
+            if (oldFirst >= 2)
+            {
+                return FreeChain(oldFirst) && FlushFat();
+            }
+
+            return true;
+        }
+
+        // Links the clusters in the FAT and writes the data in them (clusters is null for an empty file)
+        private bool WriteClusters(byte[] data, uint[] clusters)
+        {
+            if (clusters == null)
+            {
+                return true;
+            }
+
+            uint endOfChain = _fat32 ? 0x0FFFFFFFu : 0xFFFFu;
+            for (int i = 0; i < clusters.Length; i++)
+            {
+                if (!SetFat(clusters[i], i + 1 < clusters.Length ? clusters[i + 1] : endOfChain))
+                {
+                    return false;
+                }
+            }
+
             int position = 0;
-            for (uint c = 0; c < needed; c++)
+            for (int c = 0; c < clusters.Length; c++)
             {
                 uint sector = ClusterToSector(clusters[c]);
                 for (uint i = 0; i < _sectorsPerCluster && position < data.Length; i++)
@@ -774,48 +1576,30 @@ namespace PicoCalcNano
                 }
             }
 
-            // FAT first, directory entry last
-            if (!FlushFat())
+            return true;
+        }
+
+        // Points an existing entry to new content
+        private bool UpdateEntry(uint sector, int offset, uint firstCluster, uint size)
+        {
+            if (!ReadSector(sector, _sector))
             {
                 return false;
             }
 
-            if (!ReadSector(entrySector, _sector))
-            {
-                return false;
-            }
-
-            if (!exists)
-            {
-                for (int i = 0; i < 32; i++)
-                {
-                    _sector[entryOffset + i] = 0;
-                }
-
-                for (int i = 0; i < 11; i++)
-                {
-                    _sector[entryOffset + i] = name11[i];
-                }
-
-                _sector[entryOffset + 11] = 0x20;   // archive
-                PutU16(_sector, entryOffset + 14, FileTime);
-                PutU16(_sector, entryOffset + 16, FileDate);
-            }
-
-            PutU16(_sector, entryOffset + 18, FileDate);
-            PutU16(_sector, entryOffset + 20, _fat32 ? (firstCluster >> 16) : 0);
-            PutU16(_sector, entryOffset + 22, FileTime);
-            PutU16(_sector, entryOffset + 24, FileDate);
-            PutU16(_sector, entryOffset + 26, firstCluster & 0xFFFF);
-            PutU32(_sector, entryOffset + 28, (uint)data.Length);
-
-            return WriteSector(entrySector, _sector);
+            PutU16(_sector, offset + 18, FileDate);
+            PutU16(_sector, offset + 20, _fat32 ? (firstCluster >> 16) : 0);
+            PutU16(_sector, offset + 22, FileTime);
+            PutU16(_sector, offset + 24, FileDate);
+            PutU16(_sector, offset + 26, firstCluster & 0xFFFF);
+            PutU32(_sector, offset + 28, size);
+            return WriteSector(sector, _sector);
         }
 
         /// <summary>
         /// Starts writing a file piece by piece, for a file that does not fit in memory (a screenshot of 200 KB, a log):
         /// BeginFile, then AppendFile as many times as you want, then EndFile. The file is created (or replaced) by EndFile:
-        /// until then an existing file with the same name is untouched. Same names as WriteFile (8.3, the parent folder
+        /// until then an existing file with the same name is untouched. Same names as WriteFile (the parent folder
         /// must exist). Returns false on error (see ErrorMessage). Only one file can be open; do not write, delete or
         /// rename anything else until EndFile or AbortFile (reading is fine).
         /// </summary>
@@ -833,8 +1617,8 @@ namespace PicoCalcNano
             }
 
             PicoCalcFatEntry parent;
-            byte[] name11;
-            if (!Locate(path, out parent, out name11))
+            string name;
+            if (!Locate(path, out parent, out name))
             {
                 return false;
             }
@@ -878,17 +1662,15 @@ namespace PicoCalcNano
             }
             else
             {
-                if (!_freeFound)
+                // Checks the name and makes room for it now, so that EndFile does not fail for that
+                if (!ReserveName(parent.FirstCluster, name))
                 {
-                    _error = "Folder full (growing a folder is not supported)";
                     return false;
                 }
-
-                _pieceEntrySector = _freeSector;
-                _pieceEntryOffset = _freeOffset;
             }
 
-            _pieceName11 = name11;
+            _pieceParent = parent.FirstCluster;
+            _pieceName = name;
             _pieceFirst = 0;
             _pieceCluster = 0;
             _pieceSector = 0;
@@ -969,41 +1751,7 @@ namespace PicoCalcNano
             }
 
             // FAT first, directory entry last
-            if (!FlushFat() || !ReadSector(_pieceEntrySector, _sector))
-            {
-                string message = _error;
-                AbortFile();
-                _error = message;
-                return false;
-            }
-
-            int offset = _pieceEntryOffset;
-
-            if (!_pieceExists)
-            {
-                for (int i = 0; i < 32; i++)
-                {
-                    _sector[offset + i] = 0;
-                }
-
-                for (int i = 0; i < 11; i++)
-                {
-                    _sector[offset + i] = _pieceName11[i];
-                }
-
-                _sector[offset + 11] = 0x20;   // archive
-                PutU16(_sector, offset + 14, FileTime);
-                PutU16(_sector, offset + 16, FileDate);
-            }
-
-            PutU16(_sector, offset + 18, FileDate);
-            PutU16(_sector, offset + 20, _fat32 ? (_pieceFirst >> 16) : 0);
-            PutU16(_sector, offset + 22, FileTime);
-            PutU16(_sector, offset + 24, FileDate);
-            PutU16(_sector, offset + 26, _pieceFirst & 0xFFFF);
-            PutU32(_sector, offset + 28, _pieceTotal);
-
-            if (!WriteSector(_pieceEntrySector, _sector))
+            if (!FlushFat() || !WritePieceEntry())
             {
                 string message = _error;
                 AbortFile();
@@ -1023,6 +1771,16 @@ namespace PicoCalcNano
             }
 
             return true;
+        }
+
+        private bool WritePieceEntry()
+        {
+            if (!_pieceExists)
+            {
+                return CreateEntry(_pieceParent, _pieceName, NewEntry(0x20, _pieceFirst, _pieceTotal));
+            }
+
+            return UpdateEntry(_pieceEntrySector, _pieceEntryOffset, _pieceFirst, _pieceTotal);
         }
 
         /// <summary>
@@ -1102,8 +1860,8 @@ namespace PicoCalcNano
             }
 
             PicoCalcFatEntry parent;
-            byte[] name11;
-            if (!Locate(path, out parent, out name11))
+            string name;
+            if (!Locate(path, out parent, out name))
             {
                 return false;
             }
@@ -1114,7 +1872,7 @@ namespace PicoCalcNano
                 return false;
             }
 
-            return RemoveEntry(name11, false);
+            return RemoveEntry(_slotName11, false);
         }
 
         /// <summary>Deletes an EMPTY folder.</summary>
@@ -1126,8 +1884,8 @@ namespace PicoCalcNano
             }
 
             PicoCalcFatEntry parent;
-            byte[] name11;
-            if (!Locate(path, out parent, out name11))
+            string name;
+            if (!Locate(path, out parent, out name))
             {
                 return false;
             }
@@ -1138,10 +1896,10 @@ namespace PicoCalcNano
                 return false;
             }
 
-            return RemoveEntry(name11, true);
+            return RemoveEntry(_slotName11, true);
         }
 
-        /// <summary>Creates a folder (8.3 name). The parent folder must exist.</summary>
+        /// <summary>Creates a folder. The parent folder must exist.</summary>
         public bool CreateDirectory(string path)
         {
             if (!CheckMounted())
@@ -1150,8 +1908,8 @@ namespace PicoCalcNano
             }
 
             PicoCalcFatEntry parent;
-            byte[] name11;
-            if (!Locate(path, out parent, out name11))
+            string name;
+            if (!Locate(path, out parent, out name))
             {
                 return false;
             }
@@ -1162,17 +1920,9 @@ namespace PicoCalcNano
                 return false;
             }
 
-            if (!_freeFound)
-            {
-                _error = "Folder full (growing a folder is not supported)";
-                return false;
-            }
-
-            uint entrySector = _freeSector;
-            int entryOffset = _freeOffset;
             uint parentCluster = parent.FirstCluster;   // 0 for the root, as required by ".."
 
-            if (!InvalidateFsInfo())
+            if (!InvalidateFsInfo() || !ReserveName(parentCluster, name))
             {
                 return false;
             }
@@ -1216,34 +1966,10 @@ namespace PicoCalcNano
             }
 
             // Directory entry last
-            if (!ReadSector(entrySector, _sector))
-            {
-                return false;
-            }
-
-            for (int i = 0; i < 32; i++)
-            {
-                _sector[entryOffset + i] = 0;
-            }
-
-            for (int i = 0; i < 11; i++)
-            {
-                _sector[entryOffset + i] = name11[i];
-            }
-
-            _sector[entryOffset + 11] = 0x10;   // directory
-            PutU16(_sector, entryOffset + 14, FileTime);
-            PutU16(_sector, entryOffset + 16, FileDate);
-            PutU16(_sector, entryOffset + 18, FileDate);
-            PutU16(_sector, entryOffset + 20, _fat32 ? (cluster >> 16) : 0);
-            PutU16(_sector, entryOffset + 22, FileTime);
-            PutU16(_sector, entryOffset + 24, FileDate);
-            PutU16(_sector, entryOffset + 26, cluster & 0xFFFF);
-
-            return WriteSector(entrySector, _sector);
+            return CreateEntry(parentCluster, name, NewEntry(0x10, cluster, 0));
         }
 
-        /// <summary>Renames a file or folder inside its folder. newName is a bare 8.3 name (no path).</summary>
+        /// <summary>Renames a file or folder inside its folder. newName is a bare name (no path).</summary>
         public bool Rename(string path, string newName)
         {
             if (!CheckMounted())
@@ -1252,8 +1978,8 @@ namespace PicoCalcNano
             }
 
             PicoCalcFatEntry parent;
-            byte[] oldName11;
-            if (!Locate(path, out parent, out oldName11))
+            string oldName;
+            if (!Locate(path, out parent, out oldName))
             {
                 return false;
             }
@@ -1264,71 +1990,60 @@ namespace PicoCalcNano
                 return false;
             }
 
-            byte[] newName11 = ToShortName(newName);
-            if (newName11 == null)
+            if (!ValidLongName(newName))
             {
-                _error = "Invalid new name (8.3, letters, digits, _ - ~): " + newName;
+                _error = "Invalid new name: " + newName;
                 return false;
             }
 
-            bool same = true;
-            for (int i = 0; i < 11; i++)
-            {
-                if (oldName11[i] != newName11[i])
-                {
-                    same = false;
-                    break;
-                }
-            }
+            // Remember where the entry and its long name are
+            uint oldSector = _slotSector;
+            int oldOffset = _slotOffset;
+            byte[] oldName11 = _slotName11;
+            int oldParts = _lfnCount;
+            uint[] partSector = new uint[oldParts];
+            int[] partOffset = new int[oldParts];
+            Array.Copy(_lfnSector, partSector, oldParts);
+            Array.Copy(_lfnOffset, partOffset, oldParts);
 
-            if (same)
-            {
-                return true;
-            }
-
-            // The new name must not exist yet
-            if (!ScanDirectory(parent.FirstCluster, newName11))
+            // The new name must not exist yet (unless it is this very entry: a change of case)
+            if (!ScanDirectory(parent.FirstCluster, newName))
             {
                 return false;
             }
 
-            if (_slotFound)
+            if (_slotFound && (_slotSector != oldSector || _slotOffset != oldOffset))
             {
                 _error = "Already exists: " + newName;
                 return false;
             }
 
-            // Back to the entry to rename
-            if (!ScanDirectory(parent.FirstCluster, oldName11) || !_slotFound)
+            if (!InvalidateFsInfo() || !ReadSector(oldSector, _sector))
             {
                 return false;
             }
 
-            if (!InvalidateFsInfo())
+            // The new entry keeps the attributes, dates, clusters and size of the old one
+            byte[] entry = new byte[32];
+            Array.Copy(_sector, oldOffset, entry, 0, 32);
+
+            // The new name is written first, the old one is removed afterwards
+            if (!CreateEntry(parent.FirstCluster, newName, entry, oldSector, oldOffset))
             {
                 return false;
             }
 
-            uint sector = _slotSector;
-            int offset = _slotOffset;
+            _lfnCount = oldParts;
+            Array.Copy(partSector, _lfnSector, oldParts);
+            Array.Copy(partOffset, _lfnOffset, oldParts);
 
-            // A long name (if any) would no longer match: remove it
-            if (!DeleteLfnEntries(oldName11))
+            if (!DeleteLfnEntries(oldName11) || !ReadSector(oldSector, _sector))
             {
                 return false;
             }
 
-            if (!ReadSector(sector, _sector))
-            {
-                return false;
-            }
-
-            for (int i = 0; i < 11; i++)
-            {
-                _sector[offset + i] = newName11[i];
-            }
-
-            return WriteSector(sector, _sector);
+            _sector[oldOffset] = 0xE5;
+            return WriteSector(oldSector, _sector);
         }
 
         // Removes the entry found by the last ScanDirectory (a file, or an empty folder)
@@ -1501,22 +2216,14 @@ namespace PicoCalcNano
         }
 
         // Finds the parent folder of a path and scans it for the last name (results in _slot* / _free* / _lfn*)
-        private bool Locate(string path, out PicoCalcFatEntry parent, out byte[] name11)
+        private bool Locate(string path, out PicoCalcFatEntry parent, out string fileName)
         {
             parent = null;
-            name11 = null;
+            fileName = null;
 
             string parentPath;
-            string fileName;
             if (!SplitPath(path, out parentPath, out fileName))
             {
-                return false;
-            }
-
-            name11 = ToShortName(fileName);
-            if (name11 == null)
-            {
-                _error = "Invalid name (8.3, letters, digits, _ - ~): " + fileName;
                 return false;
             }
 
@@ -1532,12 +2239,18 @@ namespace PicoCalcNano
                 return false;
             }
 
-            return ScanDirectory(parent.FirstCluster, name11);
+            return ScanDirectory(parent.FirstCluster, fileName);
         }
 
         // Frees a whole cluster chain in the FAT
         private bool FreeChain(uint cluster)
         {
+            // The file opened for reading is deleted or replaced: its clusters can be reused, close it.
+            if (_readOpen && cluster >= 2 && cluster == _readFirst)
+            {
+                CloseRead();
+            }
+
             int guard = 0;
             while (cluster >= 2 && cluster < _endMark && guard < 1000000)
             {
@@ -1681,13 +2394,13 @@ namespace PicoCalcNano
             return true;
         }
 
-        // Looks for name11 in a directory: sets _slotFound/_slotSector/_slotOffset if it exists, and
-        // _freeFound/_freeSector/_freeOffset for the first free entry.
-        private bool ScanDirectory(uint dirCluster, byte[] name11)
+        // Looks for a name (long or short) in a directory: sets _slotFound/_slotSector/_slotOffset/_slotName11
+        // and the places of its long-name parts (_lfn*) if it exists.
+        private bool ScanDirectory(uint dirCluster, string name)
         {
             _slotFound = false;
-            _freeFound = false;
             _lfnCount = 0;
+            ResetLongName();
             IterStart(dirCluster);
 
             bool ended = false;
@@ -1709,27 +2422,14 @@ namespace PicoCalcNano
                     byte first = _sector[offset];
                     if (first == 0x00)
                     {
-                        if (!_freeFound)
-                        {
-                            _freeFound = true;
-                            _freeSector = sector;
-                            _freeOffset = offset;
-                        }
-
                         ended = true;
                         break;
                     }
 
                     if (first == 0xE5)
                     {
-                        if (!_freeFound)
-                        {
-                            _freeFound = true;
-                            _freeSector = sector;
-                            _freeOffset = offset;
-                        }
-
                         _lfnCount = 0;
+                        ResetLongName();
                         continue;
                     }
 
@@ -1737,6 +2437,12 @@ namespace PicoCalcNano
                     if (attributes == 0x0F)
                     {
                         // long file name entry: remember it, it belongs to the short entry that follows
+                        if ((first & 0x40) != 0)
+                        {
+                            _lfnCount = 0;
+                        }
+
+                        AddLongNamePart(offset);
                         if (_lfnCount < MaxLfnEntries)
                         {
                             _lfnSector[_lfnCount] = sector;
@@ -1750,31 +2456,25 @@ namespace PicoCalcNano
                     if ((attributes & 0x08) != 0)
                     {
                         _lfnCount = 0;
+                        ResetLongName();
                         continue;
                     }
 
-                    bool same = true;
-                    for (int i = 0; i < 11; i++)
-                    {
-                        if (_sector[offset + i] != name11[i])
-                        {
-                            same = false;
-                            break;
-                        }
-                    }
+                    string longName = TakeLongName(offset);
+                    string shortName = ShortName(offset);
 
-                    if (same)
+                    if (first != (byte)'.' && ((longName != null && SameName(longName, name)) || SameName(shortName, name)))
                     {
                         _slotFound = true;
                         _slotSector = sector;
                         _slotOffset = offset;
+                        _slotName11 = new byte[11];
+                        Array.Copy(_sector, offset, _slotName11, 0, 11);
                         ended = true;
                         break;
                     }
-                    else
-                    {
-                        _lfnCount = 0;
-                    }
+
+                    _lfnCount = 0;
                 }
             }
 

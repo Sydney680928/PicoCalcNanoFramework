@@ -119,11 +119,52 @@ If `Init()` fails, the message lists what happened at each clock tried (250 kHz,
 
 | Member | Description |
 |---|---|
-| `ListDirectory(path)` | Returns a `PicoCalcFatEntry[]` (`Name`, `IsDirectory`, `Size`, `FirstCluster`), or `null`. `"/"` is the root |
+| `ListDirectory(path)` | Returns a `PicoCalcFatEntry[]` (`LongName`, `Name`, `IsDirectory`, `Size`, `FirstCluster`), or `null`. `"/"` is the root |
 | `GetEntry(path)` | Information on one file or folder, or `null` if it does not exist |
 | `ReadFile(path)` | The whole file as `byte[]`, or `null`. Limited to `MaxReadSize` bytes (default 65 536) |
 | `ReadAllText(path)` | The whole file decoded as UTF-8, or `null` |
 | `MaxReadSize` | Largest file loaded in memory. Raise it if you have the RAM |
+| `OpenRead(path)`, `Seek(position)`, `Read(buffer, count)`, `CloseRead()` | Read a file piece by piece, see below |
+
+### Reading a file piece by piece
+
+`ReadFile` needs the whole file in memory. To read a big file, or only a part of a file, open it and read it in pieces:
+
+```csharp
+if (!fat.OpenRead("DATA.BIN"))
+{
+    Debug.WriteLine(fat.ErrorMessage);
+    return;
+}
+
+byte[] block = new byte[1024];
+int n;
+while ((n = fat.Read(block, block.Length)) > 0)
+{
+    // ... use the first 'n' bytes of 'block' ...
+}
+
+if (n < 0)
+{
+    Debug.WriteLine(fat.ErrorMessage);
+}
+
+fat.CloseRead();
+```
+
+| Member | Description |
+|---|---|
+| `OpenRead(path)` | Opens a file of any size (`MaxReadSize` does not apply). Returns `false` on failure |
+| `Read(buffer, count)`, `Read(buffer, offset, count)` | Reads up to `count` bytes and moves forward. Returns the number of bytes read (less than `count` only at the end of the file, `0` at the end), or `-1` on error |
+| `Seek(position)` | Moves to a position, from `0` to `ReadLength`. Returns `false` beyond the end |
+| `ReadLength`, `ReadPosition` | Size of the open file and position of the next byte |
+| `CloseRead()` | Closes the file and frees its 512-byte buffer |
+| `IsReadOpen` | `true` between `OpenRead` and `CloseRead` |
+
+- **One file at a time** for reading: `OpenRead` closes the previous one. A file can be read this way while another one
+  is written with `BeginFile` / `AppendFile` (to copy a file, for instance).
+- Deleting or replacing the file that is open for reading closes it. `Mount` closes it too.
+- Moving forward is cheap. Moving **backwards** to an earlier cluster follows the chain again from the start of the file.
 
 ### Writing
 
@@ -188,11 +229,16 @@ if (!fat.EndFile())
 
 ### Names
 
-- To **create, rename or delete**, names must be valid **8.3 names**: up to 8 characters, a dot, up to 3 more, with
-  letters (stored in upper case), digits and `_ - ~ $ ! # % & ( ) @ ^`. No spaces, no accents.
-- Files and folders created by a computer with **long names** appear in a listing under their short alias (for
-  example `HELLOW~1.TXT`): use that alias. Deleting or renaming such a file also removes its long-name entries, so
-  nothing is left orphaned.
+- **Long names** are read and created, like on a computer: `fat.WriteAllText("My notes/Shopping list.txt", text)`.
+  Up to 255 characters, accented letters included. Not allowed: `\ / : * ? " < > |`, control characters, a name ending
+  with a space or a dot, and characters outside the 16-bit range (emoji).
+- A `PicoCalcFatEntry` gives both: `LongName` (`"Shopping list.txt"`, the one to display) and `Name`, the short 8.3
+  alias (`"SHOPPI~1.TXT"`). A path accepts either, and matching is case-insensitive.
+- A name that fits 8.3 with each part in a single case (`NOTE.TXT`, `notes.txt`) takes a single directory entry, as on
+  Windows. Other names take one more entry for every 13 characters.
+- **Folders grow** when they are full. The one exception is the root folder of a **FAT16** card, whose size is fixed
+  when the card is formatted (usually 512 entries): put your files in sub-folders.
+- Long paths use memory: listing a folder of many long names takes more RAM than before.
 
 ### Date and time
 
@@ -203,12 +249,11 @@ The Pico has no clock. Files get the date in `FileDate` / `FileTime` (default: 2
 
 - **Not thread-safe:** use one thread, or put a lock around every call.
 - **Only the first FAT16 / FAT32 partition** is used. FAT12 and exFAT are not supported.
-- **A full folder is not extended:** creating an entry in a folder that has no free entry left fails with an error
-  (a 16 KB cluster holds 512 entries, so this is rare; the FAT16 root has a fixed size, usually 512 entries).
-- **Long names cannot be created**, only short 8.3 names.
 - **Writes are ordered for safety:** the data first, then the FAT (both copies), then the directory entry last.
   A power cut in the middle of a write can still leave an incomplete file; do not remove the card or the power
   during a write.
+- **Replacing a file** (`WriteFile`, or `BeginFile` ... `EndFile`) writes the new content before freeing the old one,
+  so the card needs room for both. If there is not enough, the call fails and the old file is kept.
 - **FAT32:** the first write marks the "free clusters" counters of the FSInfo sector as unknown, so a computer will
   recompute them. This is normal.
 - **Cards swapped or removed:** after changing the card, call `Init()` and `Mount()` again.
