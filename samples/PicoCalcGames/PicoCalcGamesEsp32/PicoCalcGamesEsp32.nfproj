@@ -39,7 +39,7 @@
       <HintPath>..\packages\nanoFramework.System.Collections.1.5.75\lib\nanoFramework.System.Collections.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Display">
-      <HintPath>..\packages\PicoCalcNano.Display.0.5.0\lib\PicoCalcNano.Display.dll</HintPath>
+      <HintPath>..\packages\PicoCalcNano.Display.0.6.0\lib\PicoCalcNano.Display.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Keyboard">
       <HintPath>..\packages\PicoCalcNano.Keyboard.0.2.0\lib\PicoCalcNano.Keyboard.dll</HintPath>

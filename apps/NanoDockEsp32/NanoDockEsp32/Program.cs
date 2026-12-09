@@ -17,6 +17,8 @@ namespace NanoDock
         private static PicoCalcKeyboard _keyboard;
         private static PicoCalcSdCard _sdCard;
         private static PicoCalcFat _fat;
+        private static Timer _batteryLevelTimer = new Timer(BatteryLevelTimerCallback, null, Timeout.Infinite, Timeout.Infinite);
+        private static object _displayLock = new object();  
 
         public static void Main()
         {
@@ -48,7 +50,13 @@ namespace NanoDock
 
                     InitializeKeyboard();
 
+                    DisplayBatteryLevel();
+                   
+                    _batteryLevelTimer.Change(5000, 5000);
+
                     var app = SelectAppFromList();
+
+                    _batteryLevelTimer.Dispose();
 
                     RunApplication(app);
 
@@ -67,6 +75,23 @@ namespace NanoDock
             else
             {
                 ShowMessage("Unable to initialize SDCard !", PicoCalcColors.White, PicoCalcColors.Red);
+            }
+        }
+
+        private static void BatteryLevelTimerCallback(object state)
+        {
+            DisplayBatteryLevel();
+        }
+
+        private static void DisplayBatteryLevel()
+        {
+            if (_display != null && _keyboard != null)
+            {
+                lock (_displayLock)
+                {
+                    var level = _keyboard.BatteryPercent.ToString("d3");
+                    _display.DrawText(280, 0, $"{level}%", PicoCalcColors.White, PicoCalcColors.Black, 1);
+                }
             }
         }
 
@@ -166,8 +191,11 @@ namespace NanoDock
 
                 int y = 80 + (index - startIndex) * 30;
 
-                _display.FillRect(10, y, 320 - 20, 30, backgroundColor);
-                _display.DrawText(20, y + 5, (string)_applications[index], foregroundColor, backgroundColor, 1);
+                lock (_displayLock)
+                {
+                    _display.FillRect(10, y, 320 - 20, 30, backgroundColor);
+                    _display.DrawText(20, y + 5, (string)_applications[index], foregroundColor, backgroundColor, 1);
+                }
             }
         }
 
