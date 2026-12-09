@@ -40,7 +40,7 @@ Measured on the underside of the boards (silkscreen). Power, GND and RUN/EN are 
 | SD MOSI | GP19 | 2 | `SPI2_MOSI` |
 | Sound, left speaker | GP26 | 7 | `PWM1` |
 | Sound, right speaker | GP27 | 8 | `PWM3` |
-| Serial UART TX / RX | GP0 / GP1 | 11 / 12 | |
+| Serial UART TX / RX | GP0 / GP1 | 11 / 12 | `COM1_TX` / `COM1_RX` |
 
 On the ESP32-S3-Pico, the pin at the position of the Pico's ADC_VREF is GPIO 10: do not use it as an output.
 
@@ -64,6 +64,9 @@ internal static class Pico32Board
     // SD card (SPI2)
     private const int SdMiso = 42, SdCs = 41, SdSck = 1, SdMosi = 2;
 
+    // Serial port COM1 (USB-C of the PicoCalc, UART1 of the ESP32)
+    private const int SerialTx = 11, SerialRx = 12;
+
     // Speakers
     private const int SoundLeft = 7, SoundRight = 8;
 
@@ -85,6 +88,9 @@ internal static class Pico32Board
         Configuration.SetPinFunction(SdSck, DeviceFunction.SPI2_CLOCK);
         Configuration.SetPinFunction(SdMosi, DeviceFunction.SPI2_MOSI);
         Configuration.SetPinFunction(SdMiso, DeviceFunction.SPI2_MISO);
+
+        Configuration.SetPinFunction(SerialTx, DeviceFunction.COM1_TX);
+        Configuration.SetPinFunction(SerialRx, DeviceFunction.COM1_RX);
 
         // PWM1 and PWM3 belong to two different LEDC timers, so the two speakers can play different notes at once.
         Configuration.SetPinFunction(SoundLeft, DeviceFunction.PWM1);
@@ -177,5 +183,5 @@ ESP32-S3-Pico: the text screen, the keyboard input and the cursor work as on the
 
 ## Not tested
 
-- The serial port of the PicoCalc (UART, `docs/serial.md`).
+- The serial port of the PicoCalc (UART, `docs/serial.md`): `Pico32Board` routes `COM1` to GPIO 11 and 12, but this has not been run on the board yet.
 - Other ESP32 boards in the PicoCalc socket: pin numbers and routing are specific to the ESP32-S3-Pico.

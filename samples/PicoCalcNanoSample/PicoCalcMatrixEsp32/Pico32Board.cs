@@ -29,6 +29,9 @@ namespace PicoCalcMatrix
         // SD card (SPI2)
         private const int SdMiso = 42, SdCs = 41, SdSck = 1, SdMosi = 2;
 
+        // Serial port COM1 (USB-C of the PicoCalc, UART1 of the ESP32)
+        private const int SerialTx = 11, SerialRx = 12;
+
         // Speakers
         private const int SoundLeft = 7, SoundRight = 8;
 
@@ -50,6 +53,9 @@ namespace PicoCalcMatrix
             Configuration.SetPinFunction(SdSck, DeviceFunction.SPI2_CLOCK);
             Configuration.SetPinFunction(SdMosi, DeviceFunction.SPI2_MOSI);
             Configuration.SetPinFunction(SdMiso, DeviceFunction.SPI2_MISO);
+
+            Configuration.SetPinFunction(SerialTx, DeviceFunction.COM1_TX);
+            Configuration.SetPinFunction(SerialRx, DeviceFunction.COM1_RX);
 
             // PWM1 and PWM3 belong to two different LEDC timers, so the two speakers can play different notes at once.
             Configuration.SetPinFunction(SoundLeft, DeviceFunction.PWM1);
