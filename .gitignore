@@ -2,6 +2,9 @@
 nuget.config
 *.snk
 
+# Backup files
+*.back
+
 # Fichier d'instructions Copilot recréé par Visual Studio
 **/.github/copilot-instructions.md
 
