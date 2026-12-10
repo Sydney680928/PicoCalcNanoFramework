@@ -5,7 +5,7 @@ VisualStudioVersion = 17.14.37930.15
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "NanoDockEsp32", "NanoDockEsp32\NanoDockEsp32.nfproj", "{9E74555C-0EB9-4BE8-890F-99C2D50D5072}"
 EndProject
-Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "NanoDockPicoW", "NAnoDockPicoW\NanoDockPicoW.nfproj", "{EEFBE37B-7C1D-41F0-8DB8-57D12A88E528}"
+Project("{11A8DD76-328B-46DF-9F39-F559912D0360}") = "NanoDockPicoW", "NanoDockPicoW\NanoDockPicoW.nfproj", "{EEFBE37B-7C1D-41F0-8DB8-57D12A88E528}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -1,4 +1,4 @@
-// Copyright 2026 Stéphane Sibué
+ï»¿// Copyright 2026 StÃ©phane SibuÃ©
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -42,7 +42,7 @@ namespace NanoDock
 
             _display.DrawText(10, 5, "NanoDock", PicoCalcColors.White, PicoCalcColors.Black, 2);
             _display.DrawText(10, 40, ".NET nanoFramework app launcher", PicoCalcColors.White, PicoCalcColors.Black, 1);
-            _display.DrawText(320 - 190, 320 - 20, "(c) Stéphane Sibué 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
+            _display.DrawText(320 - 190, 320 - 20, "(c) StÃ©phane SibuÃ© 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
 
             _sdCard = new PicoCalcSdCard();
 
@@ -305,6 +305,26 @@ namespace NanoDock
 
                 _keyboard.KeyDown -= Keyboard_KeyDown;
                 
+                _display.FillScreen(PicoCalcColors.Black);
+
+                return false;
+            }
+            catch 
+            {                 
+                ShowErrorMessage($"Failed to load {binFile} !");
+
+                _display.DrawText(10, 320 - 30, "Press ESC or ENTER to continue", PicoCalcColors.White, PicoCalcColors.Black, 1);
+
+                InitializeKeyboard();
+
+                exitKey = false;
+                _keyboard.KeyDown += Keyboard_KeyDown;
+
+                while (!exitKey)
+                    Thread.Sleep(250);
+
+                _keyboard.KeyDown -= Keyboard_KeyDown;
+
                 _display.FillScreen(PicoCalcColors.Black);
 
                 return false;

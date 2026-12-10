@@ -13,7 +13,7 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <FileAlignment>512</FileAlignment>
     <RootNamespace>NanoDock</RootNamespace>
-    <AssemblyName>NanoDock</AssemblyName>
+    <AssemblyName>NanoDockPicoW</AssemblyName>
     <TargetFrameworkVersion>v1.0</TargetFrameworkVersion>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
     <NuGetAudit>true</NuGetAudit>
