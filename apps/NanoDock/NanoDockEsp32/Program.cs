@@ -56,7 +56,7 @@ namespace NanoDock
 
                     _applications = new ArrayList();
 
-                    foreach (var entry in _fat.ListDirectory("/"))
+                    foreach (var entry in _fat.ListDirectory("/NanoDock/"))
                     {
                         if (!entry.IsDirectory && entry.LongName.ToUpper().EndsWith(".BIN"))
                             _applications.Add(Path.GetFileNameWithoutExtension(entry.LongName));
@@ -76,7 +76,7 @@ namespace NanoDock
 
                     InitializeDisplay();
 
-                    ShowMessage("Restart launcher...");
+                    ShowMessage("Please wait...");
                     Thread.Sleep(2000);
 
                     Power.RebootDevice();
@@ -101,9 +101,10 @@ namespace NanoDock
         {
             if (_display != null && _keyboard != null)
             {
+                var level = _keyboard.BatteryPercent == -1 ? "___" : _keyboard.BatteryPercent.ToString("D3");   
+
                 lock (_displayLock)
                 {
-                    var level = _keyboard.BatteryPercent.ToString("d3");
                     _display.DrawText(280, 0, $"{level}%", PicoCalcColors.White, PicoCalcColors.Black, 1);
                 }
             }
@@ -233,13 +234,13 @@ namespace NanoDock
 
             _display.FillScreen(PicoCalcColors.Black);
 
-            ShowMessage($"Running {binFile}...");
+            ShowMessage($"Loading {binFile}...");
 
             MethodInfo main;
 
             try
             {
-                using (var source = new FatBinSource(_fat, $"{binFile}.bin"))
+                using (var source = new FatBinSource(_fat, $"/NanoDock/{binFile}.bin"))
                 {
                     main = BinLoader.Load(source);
                 }

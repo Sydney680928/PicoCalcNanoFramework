@@ -32,7 +32,7 @@ namespace NanoDock
         private static PicoCalcSdCard _sdCard;
         private static PicoCalcFat _fat;
         private static Timer _batteryLevelTimer = new Timer(BatteryLevelTimerCallback, null, Timeout.Infinite, Timeout.Infinite);
-        private static object _displayLock = new object();  
+        private static object _displayLock = new object();
 
         public static void Main()
         {
@@ -54,7 +54,7 @@ namespace NanoDock
 
                     _applications = new ArrayList();
 
-                    foreach (var entry in _fat.ListDirectory("/"))
+                    foreach (var entry in _fat.ListDirectory("/NanoDock/"))
                     {
                         if (!entry.IsDirectory && entry.LongName.ToUpper().EndsWith(".BIN"))
                             _applications.Add(Path.GetFileNameWithoutExtension(entry.LongName));
@@ -63,7 +63,7 @@ namespace NanoDock
                     InitializeKeyboard();
 
                     DisplayBatteryLevel();
-                   
+
                     _batteryLevelTimer.Change(5000, 5000);
 
                     var app = SelectAppFromList();
@@ -74,7 +74,7 @@ namespace NanoDock
 
                     InitializeDisplay();
 
-                    ShowMessage("Restart launcher...");
+                    ShowMessage("Please wait...");
                     Thread.Sleep(2000);
 
                     Power.RebootDevice();
@@ -99,9 +99,10 @@ namespace NanoDock
         {
             if (_display != null && _keyboard != null)
             {
+                var level = _keyboard.BatteryPercent == -1 ? "___" : _keyboard.BatteryPercent.ToString("D3");
+
                 lock (_displayLock)
                 {
-                    var level = _keyboard.BatteryPercent.ToString("d3");
                     _display.DrawText(280, 0, $"{level}%", PicoCalcColors.White, PicoCalcColors.Black, 1);
                 }
             }
@@ -113,7 +114,7 @@ namespace NanoDock
             {
                 int w = (int)((double)step / (double)count * 300.0);
                 Debug.WriteLine(w.ToString());
-                _display.FillRect(10, 170, w, 5, PicoCalcColors.White);    
+                _display.FillRect(10, 170, w, 5, PicoCalcColors.White);
             }
         }
 
@@ -124,7 +125,7 @@ namespace NanoDock
             int selectedIndex = 0;
             int startIndex = 0;
 
-            DrawList(startIndex, pageSize, selectedIndex);  
+            DrawList(startIndex, pageSize, selectedIndex);
 
             var exitMenu = false;
 
@@ -168,7 +169,7 @@ namespace NanoDock
                                 selectedIndex++;
                                 DrawList(startIndex, pageSize, selectedIndex);
                             }
-                            else 
+                            else
                             {
                                 DrawMenuItem(selectedIndex, startIndex, false);
                                 selectedIndex++;
@@ -231,13 +232,13 @@ namespace NanoDock
 
             _display.FillScreen(PicoCalcColors.Black);
 
-            ShowMessage($"Running {binFile}...");
+            ShowMessage($"Loading {binFile}...");
 
             MethodInfo main;
 
             try
             {
-                using (var source = new FatBinSource(_fat, $"{binFile}.bin"))
+                using (var source = new FatBinSource(_fat, $"/NanoDock/{binFile}.bin"))
                 {
                     main = BinLoader.Load(source);
                 }
@@ -282,10 +283,10 @@ namespace NanoDock
                 _keyboard.KeyDown += Keyboard_KeyDown;
 
                 while (!exitKey)
-                    Thread.Sleep(250);  
+                    Thread.Sleep(250);
 
                 _keyboard.KeyDown -= Keyboard_KeyDown;
-                
+
                 _display.FillScreen(PicoCalcColors.Black);
 
                 return false;
@@ -294,7 +295,7 @@ namespace NanoDock
             void Keyboard_KeyDown(object sender, PicoCalcKeyEventArgs e)
             {
                 if (e.Code == PicoCalcKeys.Esc || e.Code == PicoCalcKeys.Enter)
-                    exitKey = true; 
+                    exitKey = true;
             }
         }
 
