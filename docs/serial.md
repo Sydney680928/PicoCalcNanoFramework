@@ -5,7 +5,7 @@ provides the UART, and the standard nanoFramework package `nanoFramework.System.
 
 - NuGet package: `nanoFramework.System.IO.Ports`
 - Port to use: **`COM1`**
-- Firmware: tested on CLR 1.18.0.96 (`PICO2_RP2350_W`)
+- Firmware: tested on CLR 1.18.0.96 (`PICO2_RP2350_W`), and on an ESP32-S3-Pico (see [esp32-s3.md](esp32-s3.md): `COM1` has to be routed to the pins first)
 
 ## The two serial ports of the firmware
 

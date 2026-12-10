@@ -181,7 +181,11 @@ keyboard.Start();
 `new PicoCalcConsole()` (it takes the 40 MHz clock of the display by itself). The keyboard detects its I2C bus by itself. Tested on the
 ESP32-S3-Pico: the text screen, the keyboard input and the cursor work as on the Pico.
 
+### Serial port
+
+`Pico32Board.Configure()` routes `COM1` to GPIO 11 (TX) and 12 (RX), the UART wired to the USB-C port of the PicoCalc. After that,
+`new SerialPort("COM1", 115200)` works as on the Pico, see [serial.md](serial.md). Tested on the ESP32-S3-Pico.
+
 ## Not tested
 
-- The serial port of the PicoCalc (UART, `docs/serial.md`): `Pico32Board` routes `COM1` to GPIO 11 and 12, but this has not been run on the board yet.
 - Other ESP32 boards in the PicoCalc socket: pin numbers and routing are specific to the ESP32-S3-Pico.
