@@ -54,39 +54,55 @@ namespace NanoDock
 
                     _applications = new ArrayList();
 
-                    foreach (var entry in _fat.ListDirectory("/NanoDock/"))
+                    var entries = _fat.ListDirectory("/NanoDock");
+
+                    if (entries == null)
                     {
-                        if (!entry.IsDirectory && entry.LongName.ToUpper().EndsWith(".BIN"))
-                            _applications.Add(Path.GetFileNameWithoutExtension(entry.LongName));
+                        ShowErrorMessage("NanoDock folder not found !");
                     }
+                    else
+                    {
+                        foreach (var entry in entries)
+                        {
+                            if (!entry.IsDirectory && entry.LongName.ToUpper().EndsWith(".BIN"))
+                                _applications.Add(Path.GetFileNameWithoutExtension(entry.LongName));
+                        }
 
-                    InitializeKeyboard();
+                        if (_applications.Count == 0)
+                        {
+                            ShowErrorMessage("NanoDock folder is empty !");
+                        }
+                        else
+                        {
+                            InitializeKeyboard();
 
-                    DisplayBatteryLevel();
+                            DisplayBatteryLevel();
 
-                    _batteryLevelTimer.Change(5000, 5000);
+                            _batteryLevelTimer.Change(5000, 5000);
 
-                    var app = SelectAppFromList();
+                            var app = SelectAppFromList();
 
-                    _batteryLevelTimer.Dispose();
+                            _batteryLevelTimer.Dispose();
 
-                    RunApplication(app);
+                            RunApplication(app);
 
-                    InitializeDisplay();
+                            InitializeDisplay();
 
-                    ShowMessage("Please wait...");
-                    Thread.Sleep(2000);
+                            ShowMessage("Please wait...");
+                            Thread.Sleep(2000);
 
-                    Power.RebootDevice();
+                            Power.RebootDevice();
+                        }
+                    }
                 }
                 else
                 {
-                    ShowMessage("Unable to mount SDCard !", PicoCalcColors.White, PicoCalcColors.Red);
+                    ShowErrorMessage("Unable to mount SDCard !");
                 }
             }
             else
             {
-                ShowMessage("Unable to initialize SDCard !", PicoCalcColors.White, PicoCalcColors.Red);
+                ShowErrorMessage("Unable to initialize SDCard !");
             }
         }
 

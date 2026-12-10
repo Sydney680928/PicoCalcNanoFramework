@@ -62,6 +62,9 @@
     <Reference Include="PicoCalcNano.Sound">
       <HintPath>..\packages\PicoCalcNano.Sound.0.4.0\lib\PicoCalcNano.Sound.dll</HintPath>
     </Reference>
+    <Reference Include="System.Device.Adc">
+      <HintPath>..\packages\nanoFramework.System.Device.Adc.1.1.24\lib\System.Device.Adc.dll</HintPath>
+    </Reference>
     <Reference Include="System.Device.Gpio">
       <HintPath>..\packages\nanoFramework.System.Device.Gpio.1.1.64\lib\System.Device.Gpio.dll</HintPath>
     </Reference>
