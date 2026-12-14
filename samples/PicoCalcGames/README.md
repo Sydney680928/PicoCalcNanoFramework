@@ -4,7 +4,7 @@ Small games for the Clockwork **PicoCalc**, written in C# with [.NET nanoFramewo
 [`PicoCalcNano` drivers](../../README.md). The application is a game launcher: pick a game in the menu, play, quit, and
 you are back in the menu. There are four games for now, **Snake**, **Pong**, **SkyDrop** and **MoonDrop**, and more will come.
 
-<img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center">
+<img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center" width="600">
 
 ## What is in the solution
 
@@ -39,7 +39,7 @@ In the menu, choose a game with **Up** / **Down** and press **Enter**. The `<emp
 
 Eat the food to reach the target of the level, without hitting a wall, the border or yourself.
 
-<img src="../../images/snake.png" title="" alt="PicoCalcGames" data-align="center">
+<img src="../../images/snake.png" title="" alt="Snake" data-align="center" width="600">
 
 | Key | Action |
 |---|---|
@@ -57,7 +57,7 @@ Eat the food to reach the target of the level, without hitting a wall, the borde
 
 You (left paddle, cyan) play against the CPU (right paddle, yellow). The first to 7 points wins.
 
-<img src="../../images/pong.png" title="" alt="PicoCalcGames" data-align="center">
+<img src="../../images/pong.png" title="" alt="Pong" data-align="center" width="600">
 
 | Key | Action |
 |---|---|
@@ -72,7 +72,7 @@ edge, the steeper.
 
 Move your boat to catch the jumpers before they fall into the sea. Each miss adds a shark fin on the right, and the third one ends the game. At 200 and 500 points, the misses are erased.
 
-<img src="../../images/skydrop.png" title="" alt="PicoCalcGames" data-align="center">
+<img src="../../images/skydrop.png" title="" alt="SkyDrop" data-align="center" width="600">
 
 | Key | Action |
 |---|---|
@@ -88,6 +88,8 @@ The game speeds up and more jumpers appear as your score rises.
 Bring your lander gently down on a pad. It needs both feet on the pad, the lander upright, and low speeds: `H` and `V`
 in the header are green when they are low enough. Narrow pads are worth more, and a very soft landing earns a bonus.
 Landing gives some fuel back, a crash costs some, and the game ends when the tank is empty.
+
+<img src="../../images/moon_drop.png" title="" alt="MoonDrop" data-align="center" width="600">
 
 | Key | Action |
 |---|---|
