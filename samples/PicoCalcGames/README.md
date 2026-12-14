@@ -2,7 +2,7 @@
 
 Small games for the Clockwork **PicoCalc**, written in C# with [.NET nanoFramework](https://nanoframework.net/) and the
 [`PicoCalcNano` drivers](../../README.md). The application is a game launcher: pick a game in the menu, play, quit, and
-you are back in the menu. There are three games for now, **Snake**, **Pong** and **SkyDrop**, and more will come.
+you are back in the menu. There are four games for now, **Snake**, **Pong**, **SkyDrop** and **MoonDrop**, and more will come.
 
 <img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center">
 
@@ -18,6 +18,7 @@ Open `PicoCalcGames.sln` in Visual Studio (with the nanoFramework extension).
 | `SnakeGame` | Library | Snake |
 | `PongGame` | Library | Pong |
 | `SkyDropGame` | Library | SkyDrop |
+| `MoonDropGame` | Library | MoonDrop |
 
 The two launchers share the same code. The only difference is that the ESP32 one calls `Pico32Board.Configure()` at the
 start of `Main`: [Pico32Board.cs](PicoCalcGamesEsp32/Pico32Board.cs) routes the pins of the board and gives the pin
@@ -81,6 +82,21 @@ Move your boat to catch the jumpers before they fall into the sea. Each miss add
 | Esc | Quit to the menu |
 
 The game speeds up and more jumpers appear as your score rises.
+
+## MoonDrop
+
+Bring your lander gently down on a pad. It needs both feet on the pad, the lander upright, and low speeds: `H` and `V`
+in the header are green when they are low enough. Narrow pads are worth more, and a very soft landing earns a bonus.
+Landing gives some fuel back, a crash costs some, and the game ends when the tank is empty.
+
+| Key | Action |
+|---|---|
+| Left / Right | Rotate the lander (15 degrees a step) |
+| Up | Thrust |
+| Enter | Start, or go on |
+| Esc | Quit to the menu |
+
+The gravity gets a little stronger after each landing. The screen wraps around on the left and right sides.
 
 ## Add a game
 

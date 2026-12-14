@@ -40,7 +40,7 @@ namespace PicoCalcGames
             {   "Snake",
                 "Pong",
                 "SkyDrop",
-                "<empty>",
+                "MoonDrop",
                 "<empty>",
                 "<empty>",
             };
@@ -70,6 +70,10 @@ namespace PicoCalcGames
 
                     case "SkyDrop":
                         game = new SkyDropGame.Game();
+                        break;
+
+                    case "MoonDrop":
+                        game = new MoonDropGame.Game();
                         break;
                 }
 

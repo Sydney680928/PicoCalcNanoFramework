@@ -32,7 +32,7 @@
       <HintPath>..\packages\nanoFramework.Runtime.Native.1.7.11\lib\nanoFramework.Runtime.Native.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Display">
-      <HintPath>..\packages\PicoCalcNano.Display.0.5.0\lib\PicoCalcNano.Display.dll</HintPath>
+      <HintPath>..\packages\PicoCalcNano.Display.0.6.0\lib\PicoCalcNano.Display.dll</HintPath>
     </Reference>
     <Reference Include="PicoCalcNano.Keyboard">
       <HintPath>..\packages\PicoCalcNano.Keyboard.0.2.0\lib\PicoCalcNano.Keyboard.dll</HintPath>

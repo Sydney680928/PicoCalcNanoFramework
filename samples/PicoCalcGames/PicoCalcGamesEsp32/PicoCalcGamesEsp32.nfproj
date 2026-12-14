@@ -68,6 +68,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GameInterfaces\GameInterfaces.nfproj" />
+    <ProjectReference Include="..\MoonDropGame\MoonDropGame.nfproj" />
     <ProjectReference Include="..\PongGame\PongGame.nfproj" />
     <ProjectReference Include="..\SkyDropGame\SkyDropGame.nfproj" />
     <ProjectReference Include="..\SnakeGame\SnakeGame.nfproj" />
