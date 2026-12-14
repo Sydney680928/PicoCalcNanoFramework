@@ -1,5 +1,7 @@
 # NanoDock
 
+<img src="../../images/NanoDock.webp" title="" alt="NanoDock" width="600" data-align="center">
+
 An application launcher for the Clockwork **PicoCalc**, for [.NET nanoFramework](https://nanoframework.net/). Put
 nanoFramework applications (`.bin` files) in a folder of the SD card, pick one in the menu and it runs. You flash NanoDock
 once; after that, adding or changing an application is a file copy, with no recompiling and no flashing.
