@@ -54,7 +54,8 @@ namespace PicoCalcGames
                 _display.DrawText(10, 5, "PicoCalc", PicoCalcColors.White, PicoCalcColors.Black, 2);
                 _display.DrawText(10, 40, "Small Games", PicoCalcColors.White, PicoCalcColors.Black, 2);
 
-                _display.DrawText(320 - 190, 320 - 20, "(c) Stéphane Sibué 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
+                _display.DrawText(10, 300, "ESC : EXIT", PicoCalcColors.White, PicoCalcColors.Black, 1);
+                _display.DrawText(320 - 190, 300, "(c) Stéphane Sibué 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
 
                 var selectedGame = ShowGamesMenu(_display, _keyboard);
 
@@ -75,11 +76,20 @@ namespace PicoCalcGames
                     case "MoonDrop":
                         game = new MoonDropGame.Game();
                         break;
+
+                    case "ESC":
+                        break;
                 }
 
                 if (game != null)
                     game.Run(_display, _keyboard, _sound);
+
+                if (selectedGame == "ESC")
+                    break;
             }
+
+            _display.FillScreen(PicoCalcColors.Black);
+            _display.DrawText(10, 5, "Bye...", PicoCalcColors.White, PicoCalcColors.Black, 1);
         }
 
         private static string ShowGamesMenu(PicoCalcDisplay display, PicoCalcKeyboard keyboard)
@@ -97,6 +107,9 @@ namespace PicoCalcGames
                 Thread.Sleep(250);
 
             _keyboard.KeyDown -= Keyboard_KeyDown;
+
+            if (selectedIndex == -1)
+                return "ESC";
 
             return _games[selectedIndex];
 
@@ -123,6 +136,11 @@ namespace PicoCalcGames
                         break;
 
                     case PicoCalcKeys.Enter:
+                        exitMenu = true;
+                        break;
+
+                    case PicoCalcKeys.Esc:
+                        selectedIndex = -1;
                         exitMenu = true;
                         break;
                 }
