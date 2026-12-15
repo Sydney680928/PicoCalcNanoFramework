@@ -41,7 +41,7 @@ namespace PicoCalcGames
                 "Pong",
                 "SkyDrop",
                 "MoonDrop",
-                "<empty>",
+                "Echo",
                 "<empty>",
             };
 
@@ -75,6 +75,10 @@ namespace PicoCalcGames
 
                     case "MoonDrop":
                         game = new MoonDropGame.Game();
+                        break;
+
+                    case "Echo":
+                        game = new EchoGame.Game();
                         break;
 
                     case "ESC":

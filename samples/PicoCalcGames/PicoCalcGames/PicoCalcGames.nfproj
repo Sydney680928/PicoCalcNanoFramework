@@ -60,6 +60,7 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\EchoGame\EchoGame.nfproj" />
     <ProjectReference Include="..\GameInterfaces\GameInterfaces.nfproj" />
     <ProjectReference Include="..\MoonDropGame\MoonDropGame.nfproj" />
     <ProjectReference Include="..\PongGame\PongGame.nfproj" />

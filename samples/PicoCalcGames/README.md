@@ -2,7 +2,7 @@
 
 Small games for the Clockwork **PicoCalc**, written in C# with [.NET nanoFramework](https://nanoframework.net/) and the
 [`PicoCalcNano` drivers](../../README.md). The application is a game launcher: pick a game in the menu, play, quit, and
-you are back in the menu. There are four games for now, **Snake**, **Pong**, **SkyDrop** and **MoonDrop**, and more will come.
+you are back in the menu. There are five games for now, **Snake**, **Pong**, **SkyDrop**, **MoonDrop** and **Echo**, and more will come.
 
 <img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center" width="600">
 
@@ -19,6 +19,7 @@ Open `PicoCalcGames.sln` in Visual Studio (with the nanoFramework extension).
 | `PongGame` | Library | Pong |
 | `SkyDropGame` | Library | SkyDrop |
 | `MoonDropGame` | Library | MoonDrop |
+| `EchoGame` | Library | Echo |
 
 The two launchers share the same code. The only difference is that the ESP32 one calls `Pico32Board.Configure()` at the
 start of `Main`: [Pico32Board.cs](PicoCalcGamesEsp32/Pico32Board.cs) routes the pins of the board and gives the pin
@@ -99,6 +100,27 @@ Landing gives some fuel back, a crash costs some, and the game ends when the tan
 | Esc | Quit to the menu |
 
 The gravity gets a little stronger after each landing. The screen wraps around on the left and right sides.
+
+## Echo
+
+A memory game. Four colored pads light up one after the other, each with its own note: watch the sequence, then repeat
+it with the arrow keys. The pads are laid out like the arrow keys (red = Up, green = Left, blue = Right, yellow = Down).
+Each round adds one step, and the sequence plays faster after 5 and after 13 steps.
+
+As in the original game, there are four levels, where the sequence to repeat is 8, 14, 20 or 31 steps long. You have
+5 seconds to press each key. One mistake, or a key that comes too late, ends the game: the pad you should have pressed
+blinks three times, with a beep each time. The center of the screen always shows the length of the sequence in progress
+(grey while the computer plays it, green when it is your turn), and the top corners show the level and the best score of
+the level since the board was started.
+
+| Key | Action |
+|---|---|
+| Up / Left / Right / Down | Play the pads |
+| Left / Right (title screen, or between two games) | Change the level |
+| Enter | Start, or play again |
+| Esc | Quit to the menu |
+
+The four notes are the notes of a G# minor chord, chosen in the range where the PicoCalc speakers sound best.
 
 ## Add a game
 
