@@ -107,6 +107,8 @@ A memory game. Four colored pads light up one after the other, each with its own
 it with the arrow keys. The pads are laid out like the arrow keys (red = Up, green = Left, blue = Right, yellow = Down).
 Each round adds one step, and the sequence plays faster after 5 and after 13 steps.
 
+<img src="../../images/echo.jpeg" title="" alt="Echo" data-align="center" width="600">
+
 As in the original game, there are four levels, where the sequence to repeat is 8, 14, 20 or 31 steps long. You have
 5 seconds to press each key. One mistake, or a key that comes too late, ends the game: the pad you should have pressed
 blinks three times, with a beep each time. The center of the screen always shows the length of the sequence in progress
