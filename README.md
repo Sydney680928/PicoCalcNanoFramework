@@ -30,9 +30,14 @@ The packages are versioned independently. A release of several packages is tagge
 - The `samples` folder holds a demo project that uses the drivers, and
   [PicoCalc Games](samples/PicoCalcGames/README.md), a game launcher with six games: Snake, Pong, SkyDrop, MoonDrop, Echo
   and Gloup.
+
+<img src="./images/games.png" alt="PicoCalc Small Games">
+  
 - The [`apps`](apps/README.md) folder holds ready-to-use applications, starting with
   [NanoDock](apps/NanoDock/README.md): flash it once, then copy nanoFramework applications (`.bin` files) to the SD card
   and run them from a menu, without flashing the board again.
+
+  <img src="./images/NanoDock.webp" alt="NanoDock" width="400">
 
 ## Boards
 
