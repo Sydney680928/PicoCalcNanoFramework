@@ -13,6 +13,7 @@
 // limitations under the License.
 
 using GameInterfaces;
+using nanoFramework.Runtime.Native;
 using PicoCalcNano;
 using System.Threading;
 
@@ -42,7 +43,7 @@ namespace PicoCalcGames
                 "SkyDrop",
                 "MoonDrop",
                 "Echo",
-                "<empty>",
+                "Gloup",
             };
 
             while (true)
@@ -81,6 +82,10 @@ namespace PicoCalcGames
                         game = new EchoGame.Game();
                         break;
 
+                    case "Gloup":
+                        game = new GloupGame.Game();
+                        break;
+
                     case "ESC":
                         break;
                 }
@@ -94,6 +99,10 @@ namespace PicoCalcGames
 
             _display.FillScreen(PicoCalcColors.Black);
             _display.DrawText(10, 5, "Bye...", PicoCalcColors.White, PicoCalcColors.Black, 1);
+
+            Thread.Sleep(1000);
+
+            Power.RebootDevice();
         }
 
         private static string ShowGamesMenu(PicoCalcDisplay display, PicoCalcKeyboard keyboard)
