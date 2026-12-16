@@ -14,11 +14,13 @@
 
 // GloupGame - a maze game for the PicoCalc (.NET nanoFramework).
 //
-// Step 3: four ghosts, each with its own way of hunting, alternating between scatter and chase.
+// Eat all the pellets and stay away from the four ghosts, each with its own way of hunting you: Sticky follows you,
+// Trappy waits ahead, Tricky cuts you off with the help of Sticky, and Scaredy loses his nerve when he gets close.
+// A power pellet turns the tables for a few seconds. Fruits are worth a detour, and 10 000 points give an extra life.
 //
 // Controls: arrows move Gloup (a direction pressed early is remembered until it becomes possible).
 // F1 / F2 change the speed, F3 shows the frame rate and where the time goes,
-// F4 shows the tile each ghost is aiming at, Enter replays after a game over, Esc quits.
+// F4 shows the tile each ghost is aiming at, M mutes the sound, Enter starts / replays, Esc quits.
 //
 // NuGet packages / references: PicoCalcNano.Display, PicoCalcNano.Keyboard, PicoCalcNano.Sound,
 // nanoFramework.System.Diagnostics.Stopwatch, and a reference to the GameInterfaces project.
@@ -145,7 +147,45 @@ namespace GloupGame
         private readonly int[] _gstate = new int[GhostCount];
         private readonly int[] _gwait = new int[GhostCount];
         private readonly bool[] _greverse = new bool[GhostCount];
-        private int _gtravel, _gbudget;
+        private const int Eyes = 3;             // eaten: going back to the house
+        private const int Entering = 4;         // ...and going down through the door
+
+        private readonly int[] _gb = new int[GhostCount];       // distance to travel, in thousandths of a pixel
+        private readonly bool[] _gfright = new bool[GhostCount];
+        private int _animMs;
+        private readonly Random _random = new Random();
+        private byte[] _homeDistance;           // for each tile, how many steps to the door
+
+        // ---- Power pellets ----
+        private const int FrightFirstMs = 7000;     // at level 1...
+        private const int FrightLessPerLevel = 1000;
+        private const int FrightMinMs = 2000;
+        private const int FlashMs = 2000;           // they blink during the last two seconds
+        private const int FrightPercent = 50;       // their speed while they are afraid
+        private const int TunnelPercent = 55;       // ...and in the tunnel
+        private const int EyesSpeed = 160;          // pixels per second
+        private const int RegenerateMs = 800;
+        private const int FirstGhostPoints = 200;   // then 400, 800, 1600
+        private int _frightMs, _combo;
+        private const int FrightImage = GhostCount * 8;         // blue x 2, white x 2
+        private const int EyesImage = GhostCount * 8 + 4;       // 4 directions
+
+        // ---- Fruit: cherry, strawberry, orange, apple, melon ----
+        private static readonly int[] FruitPoints = { 100, 300, 500, 700, 1000 };
+        private static readonly int[] FruitAt = { 70, 170 };    // pellets eaten before each appearance
+        private const int FruitMs = 9000;
+        private const int FruitX = 13 * Tile + Tile / 2;
+        private const int FruitY = 17 * Tile;
+        private PicoCalcSprite[] _fruitImages;
+        private bool _fruitVisible;
+        private int _fruitMs, _fruitStage, _totalPellets;
+
+        // ---- Points shown for a moment where they were won ----
+        private const int PopupMs = 500;
+        private int _popupPoints, _popupX, _popupY;
+
+        private const int ExtraLifeAt = 10000;
+        private bool _extraLifeGiven;
         private PicoCalcCanvas[] _ghostSprites; // per ghost: 4 directions x 2 frames
 
         // Debug (F4): where each marker is drawn, or -1000 when it is not
@@ -196,10 +236,41 @@ namespace GloupGame
         private bool _quit;
         private bool _showStats;
 
+        // ---- Sounds. When two sounds compete, the one with the higher priority wins. ----
+        private const int PelletPriority = 0;
+        private const int BonusPriority = 1;
+        private const int EventPriority = 2;
+        private const string PelletSound1 = "E4:40";
+        private const string PelletSound2 = "A4:40";
+        private const string PowerSound = "S:300>750:260";
+        private const string GhostSound = "S:280>800:300";
+        private const string FruitSound = "G#4:80 B4:80 D#5:160";
+        private const string LifeSound = "D#4:90 G#4:90 B4:90 D#5:200 R:40 B4:90 D#5:350";
+        private const string DeathSound = "D#5:140 C#5:140 B4:140 G#4:140 F#4:140 S:340>260:450";
+        private const string StartSound = "D#4:150 G#4:150 B4:150 D#5:250 R:60 C#5:150 B4:150 G#4:150 B4:450";
+
+        private PicoCalcSound _sound;
+        private Thread _soundThread;
+        private AutoResetEvent _soundSignal;
+        private readonly object _soundLock = new object();
+        private string _pendingSound;
+        private int _pendingPriority, _playingPriority;
+        private bool _soundRunning, _soundBusy, _pelletToggle;
+        private bool _toggleMute;
+
+        // Kept while the board is on
+        private static bool _muted;
+        private static int _best;
+
+        private static readonly string[] GhostNames = { "STICKY", "TRAPPY", "TRICKY", "SCAREDY" };
+        private static readonly string[] GhostLines = { "sticks to you", "waits ahead", "cuts you off", "loses his nerve" };
+
         public void Run(PicoCalcDisplay display, PicoCalcKeyboard keyboard, PicoCalcSound sound)
         {
             _display = display;
+            _sound = sound;
             _quit = false;
+            _enter = false;
             for (int g = 0; g < GhostCount; g++)
             {
                 _markX[g] = NoMarker;
@@ -209,24 +280,168 @@ namespace GloupGame
             Prepare();
 
             keyboard.KeyDown += OnKeyDown;
+            StartSoundWorker();
 
             try
             {
-                NewGame();
-                Loop();
+                if (TitleScreen())
+                {
+                    NewGame();
+                    Loop();
+                }
             }
             finally
             {
+                StopSoundWorker();
+                if (_score > _best) _best = _score;
                 keyboard.KeyDown -= OnKeyDown;
                 _buffers = null;
                 _wallTiles = null;
                 _heroImages = null;
                 _ghostImages = null;
+                _fruitImages = null;
+                _homeDistance = null;
                 _deathImage = null;
                 _sprites = null;
                 _ghostSprites = null;
                 display.FillScreen(Back);
             }
+        }
+
+        // ------------------------------------------------------------------ Sound
+
+        // Sounds are played by one dedicated thread, created once: the game loop only hands over the next melody.
+        private void StartSoundWorker()
+        {
+            if (_sound == null) return;
+
+            _soundSignal = new AutoResetEvent(false);
+            _pendingSound = null;
+            _soundBusy = false;
+            _soundRunning = true;
+            _soundThread = new Thread(SoundLoop);
+            _soundThread.Start();
+        }
+
+        private void StopSoundWorker()
+        {
+            if (_soundThread == null) return;
+
+            _soundRunning = false;
+            _sound.Stop();
+            _soundSignal.Set();
+            _soundThread.Join();
+            _soundThread = null;
+        }
+
+        // Returns at once. A sound is dropped if something more important is playing, and cuts anything less important.
+        private void PlaySound(string melody, int priority)
+        {
+            if (_soundThread == null || _muted) return;
+
+            bool cut = false;
+            lock (_soundLock)
+            {
+                if (_pendingSound != null && priority < _pendingPriority) return;
+
+                if (_soundBusy)
+                {
+                    // Pellet sounds are never queued: a late one is worse than none
+                    if (priority < _playingPriority || priority == PelletPriority) return;
+                    cut = priority > _playingPriority;
+                }
+
+                _pendingSound = melody;
+                _pendingPriority = priority;
+            }
+
+            if (cut) _sound.Stop();
+            _soundSignal.Set();
+        }
+
+        private void SoundLoop()
+        {
+            while (_soundRunning)
+            {
+                _soundSignal.WaitOne();
+
+                while (_soundRunning)
+                {
+                    string melody;
+                    lock (_soundLock)
+                    {
+                        melody = _pendingSound;
+                        _pendingSound = null;
+                        _soundBusy = melody != null;
+                        _playingPriority = _pendingPriority;
+                    }
+
+                    if (melody == null) break;
+                    _sound.Play(melody);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ Title screen
+
+        // The four ghosts introduce themselves, then Gloup chases them until Enter. Returns false if Esc was pressed.
+        private bool TitleScreen()
+        {
+            _display.FillScreen(Back);
+            DrawCentered("GLOUP", 14, Body, 4);
+
+            if (_best > 0) DrawCentered("BEST " + _best.ToString(), 82, Label, 1);
+            DrawCentered("M: SOUND    ESC: QUIT", 300, Label, 1);
+
+            // The key that launched the game from the menu must not skip the title
+            Pause(300);
+            _enter = false;
+
+            byte[] icon = new byte[SpriteSize * SpriteSize * 2];
+            for (int g = 0; g < GhostCount && !_enter && !_quit; g++)
+            {
+                int y = 116 + g * 32;
+                Array.Clear(icon, 0, icon.Length);
+                _ghostImages[g * 8 + 3 * 2].DrawInto(icon, SpriteSize, SpriteSize, 0, 0);
+                _display.WriteRaw(48, y + 1, SpriteSize, SpriteSize, icon);
+                _display.DrawText(72, y, GhostNames[g], GhostColors[g], Back, 1);
+                _display.DrawText(144, y, GhostLines[g], Label, Back, 1);
+
+                for (int t = 0; t < 60 && !_enter && !_quit; t++) Thread.Sleep(10);
+            }
+
+            if (!_enter && !_quit)
+            {
+                DrawCentered("PRESS ENTER", 250, PicoCalcColors.White, 1);
+
+                byte[] strip = new byte[PicoCalcDisplay.Width * SpriteSize * 2];
+                Stopwatch watch = Stopwatch.StartNew();
+                while (!_enter && !_quit)
+                {
+                    int ms = (int)watch.ElapsedMilliseconds;
+                    int x = (ms / 16) % 520 - 30;
+                    int frame = (ms / 120) & 1;
+
+                    Array.Clear(strip, 0, strip.Length);
+                    _heroImages[3 * 3 + 1 + frame].DrawInto(strip, PicoCalcDisplay.Width, SpriteSize, x - 45, 0);
+                    for (int g = 0; g < GhostCount; g++)
+                    {
+                        _ghostImages[FrightImage + frame].DrawInto(strip, PicoCalcDisplay.Width, SpriteSize, x + g * 22, 0);
+                    }
+
+                    _display.WriteRaw(0, 276, PicoCalcDisplay.Width, SpriteSize, strip);
+                    Thread.Sleep(20);
+                }
+            }
+
+            _enter = false;
+            return !_quit;
+        }
+
+        private void DrawCentered(string text, int y, int color, int scale)
+        {
+            int x = (PicoCalcDisplay.Width - PicoCalcDisplay.MeasureText(text, scale)) / 2;
+            _display.DrawText(x, y, text, color, Back, scale);
         }
 
         // Draws once everything the game will need.
@@ -251,6 +466,102 @@ namespace GloupGame
             _ghostImages = new PicoCalcSprite[_ghostSprites.Length];
             for (int i = 0; i < _ghostSprites.Length; i++) _ghostImages[i] = new PicoCalcSprite(_ghostSprites[i], Key);
             _ghostSprites = null;
+
+            BuildFruitSprites();
+            BuildHomeDistances();
+        }
+
+        // Breadth-first search from the tile above the door: the eyes only have to follow decreasing distances.
+        private void BuildHomeDistances()
+        {
+            _homeDistance = new byte[Cols * Rows];
+            for (int i = 0; i < _homeDistance.Length; i++) _homeDistance[i] = 255;
+
+            int[] queue = new int[Cols * Rows];
+            int head = 0, tail = 0;
+            int start = (ExitY / Tile) * Cols + 13;
+            _homeDistance[start] = 0;
+            _homeDistance[start + 1] = 0;
+            queue[tail++] = start;
+            queue[tail++] = start + 1;
+
+            while (head < tail)
+            {
+                int i = queue[head++];
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int col = (i % Cols + DirX[dir] + Cols) % Cols;
+                    int row = i / Cols + DirY[dir];
+                    if (row < 0 || row >= Rows) continue;
+
+                    char t = Maze[row][col];
+                    int j = row * Cols + col;
+                    if (t == '#' || t == '-' || _homeDistance[j] != 255) continue;
+
+                    _homeDistance[j] = (byte)(_homeDistance[i] + 1);
+                    queue[tail++] = j;
+                }
+            }
+        }
+
+        private void BuildFruitSprites()
+        {
+            int[] colors = { 0xE81828, 0xFF3060, 0xFF9010, 0xC01020, 0x70D850 };
+            const int Leaf = 0x30B030, Stem = 0xA07030;
+
+            _fruitImages = new PicoCalcSprite[5];
+            PicoCalcCanvas c = new PicoCalcCanvas(SpriteSize, SpriteSize);
+
+            for (int f = 0; f < 5; f++)
+            {
+                c.Clear(Key);
+                int color = colors[f];
+
+                switch (f)
+                {
+                    case 0:     // cherry
+                        c.DrawLine(3, 7, 9, 1, Stem);
+                        c.DrawLine(9, 7, 9, 1, Stem);
+                        c.FillCircle(3, 9, 3, color);
+                        c.FillCircle(9, 9, 3, color);
+                        c.FillRect(2, 8, 1, 1, PicoCalcColors.White);
+                        c.FillRect(8, 8, 1, 1, PicoCalcColors.White);
+                        break;
+
+                    case 1:     // strawberry
+                        c.FillTriangle(1, 4, 11, 4, 6, 12, color);
+                        c.FillRect(2, 2, 9, 2, Leaf);
+                        c.FillRect(6, 0, 1, 2, Stem);
+                        c.FillRect(4, 6, 1, 1, PicoCalcColors.White);
+                        c.FillRect(8, 6, 1, 1, PicoCalcColors.White);
+                        c.FillRect(6, 9, 1, 1, PicoCalcColors.White);
+                        break;
+
+                    case 2:     // orange
+                        c.FillCircle(6, 7, 5, color);
+                        c.FillRect(6, 0, 1, 3, Stem);
+                        c.FillRect(7, 0, 3, 2, Leaf);
+                        c.FillRect(4, 5, 2, 1, PicoCalcColors.White);
+                        break;
+
+                    case 3:     // apple
+                        c.FillCircle(4, 7, 4, color);
+                        c.FillCircle(8, 7, 4, color);
+                        c.FillRect(6, 0, 1, 4, Stem);
+                        c.FillRect(7, 1, 3, 2, Leaf);
+                        c.FillRect(3, 5, 2, 1, PicoCalcColors.White);
+                        break;
+
+                    default:    // melon
+                        c.FillCircle(6, 7, 5, color);
+                        c.FillRect(4, 3, 1, 9, Leaf);
+                        c.FillRect(8, 3, 1, 9, Leaf);
+                        c.FillRect(6, 0, 1, 3, Stem);
+                        break;
+                }
+
+                _fruitImages[f] = new PicoCalcSprite(c, Key);
+            }
         }
 
         private byte[] MakeTile(PicoCalcCanvas c, byte type)
@@ -303,6 +614,9 @@ namespace GloupGame
                 case PicoCalcKeys.F4: _toggleDebug = true; break;
                 case PicoCalcKeys.Enter: _enter = true; break;
                 case PicoCalcKeys.Esc: _quit = true; break;
+                default:
+                    if ((e.Char == 'm' || e.Char == 'M') && !e.IsRepeat) _toggleMute = true;
+                    break;
             }
         }
 
@@ -316,6 +630,7 @@ namespace GloupGame
             long statsStart = 0;
             int[] oldGx = new int[GhostCount];
             int[] oldGy = new int[GhostCount];
+            int[] oldImage = new int[GhostCount];
 
             GetReady();
             last = clock.ElapsedMilliseconds;
@@ -338,6 +653,14 @@ namespace GloupGame
                     DrawStatus("SPEED " + HeroSpeed().ToString());
                 }
 
+                if (_toggleMute)
+                {
+                    _toggleMute = false;
+                    _muted = !_muted;
+                    if (_muted && _soundThread != null) _sound.Stop();
+                    DrawStatus(_muted ? "SOUND OFF" : "SOUND ON");
+                }
+
                 if (_toggleStats)
                 {
                     _toggleStats = false;
@@ -358,9 +681,9 @@ namespace GloupGame
                 }
 
                 int oldX = _x, oldY = _y, oldFrame = SpriteIndex();
-                int oldGhostFrame = GhostFrame();
                 for (int g = 0; g < GhostCount; g++)
                 {
+                    oldImage[g] = GhostSpriteIndex(g);
                     oldGx[g] = _gx[g];
                     oldGy[g] = _gy[g];
                 }
@@ -379,7 +702,7 @@ namespace GloupGame
                 for (int g = 0; g < GhostCount; g++)
                 {
                     if (_gx[g] != oldGx[g] || _gy[g] != oldGy[g]
-                        || (_gstate[g] != InHouse && GhostFrame() != oldGhostFrame))
+                        || GhostSpriteIndex(g) != oldImage[g])
                     {
                         Redraw(oldGx[g], oldGy[g], _gx[g], _gy[g]);
                     }
@@ -387,6 +710,16 @@ namespace GloupGame
 
                 FlushEaten();
                 UpdateMarkers();
+                UpdateFruit(dt);
+                CheckExtraLife();
+
+                if (_popupPoints != 0 && !caught)
+                {
+                    ShowPopup();
+                    last = clock.ElapsedMilliseconds;
+                }
+
+                _popupPoints = 0;
 
                 if (_score != oldScore) DrawScore();
 
@@ -436,6 +769,90 @@ namespace GloupGame
             _display.DrawText(4, 5, text, Label, Back, 1);
         }
 
+        // The points appear where they were won, and the game holds its breath for half a second.
+        private void ShowPopup()
+        {
+            string text = _popupPoints.ToString();
+            int width = PicoCalcDisplay.MeasureText(text, 1);
+
+            int x = _popupX + Tile / 2 - width / 2;
+            if (x < 0) x = 0;
+            if (x > Cols * Tile - width) x = Cols * Tile - width;
+
+            int y = _popupY - 3;
+            if (y < 0) y = 0;
+            if (y > Rows * Tile - 16) y = Rows * Tile - 16;
+
+            DrawScore();
+            _display.DrawText(OriginX + x, OriginY + y, text, 0x40F0FF, Back, 1);
+            Pause(PopupMs);
+
+            DrawMazeRows(y / Tile, (y + 15) / Tile);
+            RedrawEverybody();
+        }
+
+        private void RedrawEverybody()
+        {
+            Redraw(_x, _y, _x, _y);
+            for (int g = 0; g < GhostCount; g++) Redraw(_gx[g], _gy[g], _gx[g], _gy[g]);
+
+            for (int g = 0; g < GhostCount; g++)
+            {
+                if (_markX[g] != NoMarker) Compose(_markX[g], _markY[g], Tile, Tile);
+            }
+
+            if (_fruitVisible) Redraw(FruitX, FruitY, FruitX, FruitY);
+        }
+
+        private void UpdateFruit(int dt)
+        {
+            if (_fruitVisible)
+            {
+                _fruitMs -= dt;
+
+                int dx = _x - FruitX, dy = _y - FruitY;
+                if (dx < HitDistance && dx > -HitDistance && dy < HitDistance && dy > -HitDistance)
+                {
+                    int points = FruitPoints[FruitKind()];
+                    _score += points;
+                    DrawScore();
+                    _popupPoints = points;
+                    PlaySound(FruitSound, BonusPriority);
+                    _popupX = FruitX;
+                    _popupY = FruitY;
+                    _fruitMs = 0;
+                }
+
+                if (_fruitMs <= 0)
+                {
+                    _fruitVisible = false;
+                    Redraw(FruitX, FruitY, FruitX, FruitY);
+                }
+            }
+            else if (_fruitStage < FruitAt.Length && _totalPellets - _pellets >= FruitAt[_fruitStage])
+            {
+                _fruitStage++;
+                _fruitVisible = true;
+                _fruitMs = FruitMs;
+                Redraw(FruitX, FruitY, FruitX, FruitY);
+            }
+        }
+
+        private int FruitKind()
+        {
+            return _level <= FruitPoints.Length ? _level - 1 : FruitPoints.Length - 1;
+        }
+
+        private void CheckExtraLife()
+        {
+            if (_extraLifeGiven || _score < ExtraLifeAt) return;
+
+            _extraLifeGiven = true;
+            _lives++;
+            PlaySound(LifeSound, EventPriority);
+            DrawLives();
+        }
+
         private int HeroSpeed()
         {
             int speed = FirstLevelSpeed + (_level - 1) * SpeedPerLevel;
@@ -454,7 +871,22 @@ namespace GloupGame
         // They move in turn, one pixel at a time, so that they can't cross each other between two frames.
         private bool Tick(int dt)
         {
-            UpdatePhase(dt);
+            _animMs += dt;
+
+            if (_frightMs > 0)
+            {
+                // The scatter / chase clock is stopped while the ghosts are afraid
+                _frightMs -= dt;
+                if (_frightMs <= 0)
+                {
+                    _frightMs = 0;
+                    for (int g = 0; g < GhostCount; g++) _gfright[g] = false;
+                }
+            }
+            else
+            {
+                UpdatePhase(dt);
+            }
 
             for (int g = 0; g < GhostCount; g++)
             {
@@ -463,36 +895,53 @@ namespace GloupGame
                     _gwait[g] -= dt;
                     if (_gwait[g] <= 0) _gstate[g] = Leaving;
                 }
+                else
+                {
+                    _gb[g] += dt * SpeedOf(g);
+                }
             }
 
             _budget += dt * HeroSpeed();
-            _gbudget += dt * GhostSpeed();
 
-            while (_budget >= 1000 || _gbudget >= 1000)
+            bool more = true;
+            while (more)
             {
+                more = false;
+
                 if (_budget >= 1000)
                 {
+                    more = true;
                     _budget -= 1000;
                     if (!StepOnePixel()) _budget = 0;
                     if (Touching()) return true;
-                    if (_pellets == 0) return false;
+                    if (_pellets == 0 || _popupPoints != 0) return false;
                 }
 
-                if (_gbudget >= 1000)
+                for (int g = 0; g < GhostCount; g++)
                 {
-                    _gbudget -= 1000;
-                    _gtravel++;
+                    if (_gb[g] < 1000 || _gstate[g] == InHouse) continue;
 
-                    for (int g = 0; g < GhostCount; g++)
-                    {
-                        if (_gstate[g] != InHouse) StepGhost(g);
-                    }
-
+                    more = true;
+                    _gb[g] -= 1000;
+                    StepGhost(g);
                     if (Touching()) return true;
+                    if (_popupPoints != 0) return false;
                 }
             }
 
             return false;
+        }
+
+        private int SpeedOf(int g)
+        {
+            if (_gstate[g] == Eyes || _gstate[g] == Entering) return EyesSpeed;
+
+            int speed = GhostSpeed();
+            if (_gstate[g] != Hunting) return speed;
+
+            if (_gy[g] == 14 * Tile && (_gx[g] < 6 * Tile || _gx[g] >= 22 * Tile)) return speed * TunnelPercent / 100;
+            if (_gfright[g]) return speed * FrightPercent / 100;
+            return speed;
         }
 
         private bool Chasing()
@@ -517,14 +966,45 @@ namespace GloupGame
             }
         }
 
+        private void StartFright()
+        {
+            int duration = FrightFirstMs - (_level - 1) * FrightLessPerLevel;
+            _frightMs = duration < FrightMinMs ? FrightMinMs : duration;
+            _combo = 0;
+
+            for (int g = 0; g < GhostCount; g++)
+            {
+                if (_gstate[g] == Eyes || _gstate[g] == Entering) continue;
+
+                _gfright[g] = true;
+                if (_gstate[g] == Hunting) _greverse[g] = true;
+            }
+        }
+
+        // True if a ghost catches Gloup. A frightened ghost that he touches is eaten instead.
         private bool Touching()
         {
             for (int g = 0; g < GhostCount; g++)
             {
-                if (_gstate[g] == InHouse) continue;
+                int state = _gstate[g];
+                if (state != Hunting && state != Leaving) continue;
 
                 int dx = _x - _gx[g], dy = _y - _gy[g];
-                if (dx < HitDistance && dx > -HitDistance && dy < HitDistance && dy > -HitDistance) return true;
+                if (dx >= HitDistance || dx <= -HitDistance || dy >= HitDistance || dy <= -HitDistance) continue;
+
+                if (!_gfright[g]) return true;
+
+                int points = FirstGhostPoints << (_combo < 3 ? _combo : 3);
+                _combo++;
+                _score += points;
+                _popupPoints = points;
+                PlaySound(GhostSound, BonusPriority);
+                _popupX = _gx[g];
+                _popupY = _gy[g];
+                _gfright[g] = false;
+                _greverse[g] = false;
+                _gstate[g] = Eyes;
+                _gb[g] = 0;
             }
 
             return false;
@@ -532,7 +1012,9 @@ namespace GloupGame
 
         private void StepGhost(int g)
         {
-            if (_gstate[g] == Leaving)
+            int state = _gstate[g];
+
+            if (state == Leaving)
             {
                 // To the middle of the house, up through the door, then off to the left
                 if (_gx[g] < HouseX) { _gdir[g] = 3; _gx[g]++; }
@@ -541,7 +1023,7 @@ namespace GloupGame
                 {
                     _gdir[g] = 0;
                     _gy[g]--;
-                    if (_gy[g] == ExitY)
+                    if (_gy[g] <= ExitY)
                     {
                         _gdir[g] = 1;
                         _gstate[g] = Hunting;
@@ -552,7 +1034,43 @@ namespace GloupGame
                 return;
             }
 
-            if (_greverse[g])
+            if (state == Entering)
+            {
+                _gdir[g] = 2;
+                _gy[g]++;
+                if (_gy[g] >= HouseY)
+                {
+                    _gstate[g] = InHouse;
+                    _gwait[g] = RegenerateMs;
+                    _gdir[g] = 0;
+                    _gb[g] = 0;
+                }
+
+                return;
+            }
+
+            if (state == Eyes)
+            {
+                if (_gx[g] == HouseX && _gy[g] >= ExitY && _gy[g] <= HouseY)
+                {
+                    _gstate[g] = Entering;
+                    return;
+                }
+
+                if (_gy[g] == ExitY && _gx[g] >= 13 * Tile && _gx[g] <= 14 * Tile)
+                {
+                    // In front of the door
+                    _gdir[g] = _gx[g] < HouseX ? 3 : 1;
+                    _gx[g] += DirX[_gdir[g]];
+                    return;
+                }
+
+                if (_gx[g] % Tile == 0 && _gy[g] % Tile == 0 && _gx[g] >= 0 && _gx[g] <= (Cols - 1) * Tile)
+                {
+                    _gdir[g] = HomeDir(g);
+                }
+            }
+            else if (_greverse[g])
             {
                 _greverse[g] = false;
                 _gdir[g] ^= 2;
@@ -562,7 +1080,7 @@ namespace GloupGame
             }
             else if (_gx[g] % Tile == 0 && _gy[g] % Tile == 0 && _gx[g] >= 0 && _gx[g] <= (Cols - 1) * Tile)
             {
-                _gdir[g] = ChooseGhostDir(g);
+                _gdir[g] = _gfright[g] ? RandomDir(g) : ChooseGhostDir(g);
             }
 
             _gx[g] += DirX[_gdir[g]];
@@ -570,6 +1088,41 @@ namespace GloupGame
 
             if (_gx[g] <= -Tile) _gx[g] += (Cols + 1) * Tile;
             else if (_gx[g] >= Cols * Tile) _gx[g] -= (Cols + 1) * Tile;
+        }
+
+        private int HomeDir(int g)
+        {
+            int best = _gdir[g];
+            int bestDistance = 1000;
+
+            for (int dir = 0; dir < 4; dir++)
+            {
+                if (!CanGo(_gx[g], _gy[g], dir)) continue;
+
+                int col = (_gx[g] / Tile + DirX[dir] + Cols) % Cols;
+                int distance = _homeDistance[(_gy[g] / Tile + DirY[dir]) * Cols + col];
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = dir;
+                }
+            }
+
+            return best;
+        }
+
+        // A frightened ghost takes any exit, except turning back.
+        private int RandomDir(int g)
+        {
+            int first = _random.Next(4);
+
+            for (int n = 0; n < 4; n++)
+            {
+                int dir = (first + n) & 3;
+                if (dir != (_gdir[g] ^ 2) && CanGo(_gx[g], _gy[g], dir)) return dir;
+            }
+
+            return _gdir[g] ^ 2;
         }
 
         // The point a ghost is heading for. This is the only thing that differs from one ghost to another.
@@ -646,6 +1199,9 @@ namespace GloupGame
             _score = 0;
             _lives = StartLives;
             _level = 1;
+            _fruitStage = 0;
+            _fruitVisible = false;
+            _extraLifeGiven = false;
             LoadMaze();
             _display.FillScreen(Back);
             DrawMaze();
@@ -658,7 +1214,10 @@ namespace GloupGame
         {
             _heroVisible = false;
             _ghostsVisible = false;
+            _fruitVisible = false;
+            _popupPoints = 0;
             ClearMarkers();
+            Redraw(FruitX, FruitY, FruitX, FruitY);
             Redraw(_x, _y, _x, _y);
             for (int g = 0; g < GhostCount; g++)
             {
@@ -678,6 +1237,7 @@ namespace GloupGame
 
             DrawStatus("LEVEL " + _level.ToString());
             DrawMessage("READY !", PicoCalcColors.Yellow);
+            PlaySound(StartSound, EventPriority);
             Pause(2000);
             DrawMazeRows(16, 19);
             DrawStatus("");
@@ -694,8 +1254,9 @@ namespace GloupGame
             _facing = 3;
             _travel = 0;
             _budget = 0;
-            _gbudget = 0;
-            _gtravel = 0;
+            _animMs = 0;
+            _frightMs = 0;
+            _combo = 0;
             _phase = 0;
             _phaseMs = PhaseMs[0];
 
@@ -707,6 +1268,8 @@ namespace GloupGame
                 _gstate[g] = InHouse;
                 _gwait[g] = ReleaseMs[g];
                 _greverse[g] = false;
+                _gfright[g] = false;
+                _gb[g] = 0;
             }
         }
 
@@ -718,7 +1281,7 @@ namespace GloupGame
             {
                 int mx = NoMarker, my = NoMarker;
 
-                if (_debug && _gstate[g] == Hunting)
+                if (_debug && _gstate[g] == Hunting && !_gfright[g])
                 {
                     int tx, ty;
                     GetTarget(g, out tx, out ty);
@@ -761,13 +1324,16 @@ namespace GloupGame
             Pause(600);
 
             _ghostsVisible = false;
+            _fruitVisible = false;
             ClearMarkers();
+            Redraw(FruitX, FruitY, FruitX, FruitY);
             for (int g = 0; g < GhostCount; g++)
             {
                 Redraw(_gx[g], _gy[g], _gx[g], _gy[g]);
             }
 
             // Gloup shrinks, blinking, until he is gone
+            PlaySound(DeathSound, EventPriority);
             PicoCalcCanvas death = new PicoCalcCanvas(SpriteSize, SpriteSize);
             for (int i = 0; i < 14 && !_quit; i++)
             {
@@ -789,6 +1355,12 @@ namespace GloupGame
             if (_lives > 0) return;
 
             DrawMessage("GAME OVER", PicoCalcColors.Red);
+            if (_score > _best)
+            {
+                _best = _score;
+                DrawCentered("NEW BEST!", OriginY + 11 * Tile - 3, PicoCalcColors.Yellow, 1);
+            }
+
             DrawStatus("ENTER: PLAY");
             _enter = false;
             while (!_enter && !_quit) Thread.Sleep(20);
@@ -898,11 +1470,15 @@ namespace GloupGame
             {
                 _score += 10;
                 _budget -= PelletCost;
+                _pelletToggle = !_pelletToggle;
+                PlaySound(_pelletToggle ? PelletSound1 : PelletSound2, PelletPriority);
             }
             else if (_map[i] == Power)
             {
                 _score += 50;
                 _budget -= PowerCost;
+                StartFright();
+                PlaySound(PowerSound, BonusPriority);
             }
             else return;
 
@@ -914,10 +1490,13 @@ namespace GloupGame
 
         private void LevelCleared()
         {
-            DrawStatus("MIAM !");
+            DrawStatus("YUM !");
+            PlaySound(LifeSound, EventPriority);
             Pause(2000);
 
             _level++;
+            _fruitStage = 0;
+            _fruitVisible = false;
             LoadMaze();
             DrawMaze();
         }
@@ -971,6 +1550,7 @@ namespace GloupGame
             }
 
             _eatenCount = 0;
+            _totalPellets = _pellets;
         }
 
         private int Neighborhood(int col, int row)
@@ -1058,52 +1638,82 @@ namespace GloupGame
             }
         }
 
-        private int GhostFrame()
-        {
-            return (_gtravel / 6) & 1;
-        }
-
         private int GhostSpriteIndex(int g)
         {
-            return g * 8 + _gdir[g] * 2 + (_gstate[g] == InHouse ? 0 : GhostFrame());
+            int state = _gstate[g];
+            if (state == Eyes || state == Entering) return EyesImage + _gdir[g];
+
+            int frame = state == InHouse ? 0 : (_animMs / 90) & 1;
+            if (_gfright[g])
+            {
+                bool white = _frightMs < FlashMs && ((_frightMs / 250) & 1) == 1;
+                return FrightImage + (white ? 2 : 0) + frame;
+            }
+
+            return g * 8 + _gdir[g] * 2 + frame;
         }
 
         private void BuildGhostSprites()
         {
-            _ghostSprites = new PicoCalcCanvas[GhostCount * 8];
-            int m = SpriteSize / 2;
+            _ghostSprites = new PicoCalcCanvas[EyesImage + 4];
 
             for (int g = 0; g < GhostCount; g++)
             {
-                int body = GhostColors[g];
-
                 for (int dir = 0; dir < 4; dir++)
                 {
                     for (int frame = 0; frame < 2; frame++)
                     {
-                        PicoCalcCanvas c = new PicoCalcCanvas(SpriteSize, SpriteSize);
-                        c.Clear(Key);
-
-                        // Head, body, two little horns
-                        c.FillCircle(m, m, 5, body);
-                        c.FillRect(1, m, 11, 5, body);
-                        c.FillRect(2, 0, 2, 3, Horn);
-                        c.FillRect(9, 0, 2, 3, Horn);
-
-                        // Feet, which alternate between the two frames
-                        for (int x = 1; x < 12; x++)
-                        {
-                            if ((((x - 1 + frame * 2) / 2) & 1) == 0) c.FillRect(x, 11, 1, 2, body);
-                        }
-
+                        PicoCalcCanvas c = GhostBodyCanvas(GhostColors[g], frame);
                         int dx = DirX[dir], dy = DirY[dir];
                         PaintEye(c, 2 + (dx > 0 ? 1 : 0), 4 + dy, dx, dy);
                         PaintEye(c, 7 + (dx > 0 ? 1 : 0), 4 + dy, dx, dy);
-
                         _ghostSprites[g * 8 + dir * 2 + frame] = c;
                     }
                 }
             }
+
+            // Afraid: blue, then white when it is about to end, with small eyes and a wavy mouth
+            for (int i = 0; i < 4; i++)
+            {
+                bool white = i >= 2;
+                int face = white ? 0xE02020 : 0xFFD0B0;
+                PicoCalcCanvas c = GhostBodyCanvas(white ? 0xF0F0FF : 0x2038E0, i & 1);
+                c.FillRect(3, 4, 2, 2, face);
+                c.FillRect(8, 4, 2, 2, face);
+                for (int x = 2; x < 11; x++) c.FillRect(x, 8 + ((x / 2) & 1), 1, 1, face);
+                _ghostSprites[FrightImage + i] = c;
+            }
+
+            for (int dir = 0; dir < 4; dir++)
+            {
+                PicoCalcCanvas c = new PicoCalcCanvas(SpriteSize, SpriteSize);
+                c.Clear(Key);
+                int dx = DirX[dir], dy = DirY[dir];
+                PaintEye(c, 2 + (dx > 0 ? 1 : 0), 4 + dy, dx, dy);
+                PaintEye(c, 7 + (dx > 0 ? 1 : 0), 4 + dy, dx, dy);
+                _ghostSprites[EyesImage + dir] = c;
+            }
+        }
+
+        private PicoCalcCanvas GhostBodyCanvas(int body, int frame)
+        {
+            int m = SpriteSize / 2;
+            PicoCalcCanvas c = new PicoCalcCanvas(SpriteSize, SpriteSize);
+            c.Clear(Key);
+
+            // Head, body, two little horns
+            c.FillCircle(m, m, 5, body);
+            c.FillRect(1, m, 11, 5, body);
+            c.FillRect(2, 0, 2, 3, Horn);
+            c.FillRect(9, 0, 2, 3, Horn);
+
+            // Feet, which alternate between the two frames
+            for (int x = 1; x < 12; x++)
+            {
+                if ((((x - 1 + frame * 2) / 2) & 1) == 0) c.FillRect(x, 11, 1, 2, body);
+            }
+
+            return c;
         }
 
         private int SpriteIndex()
@@ -1249,6 +1859,15 @@ namespace GloupGame
                 }
             }
 
+            if (_fruitVisible)
+            {
+                int fx = FruitX + SpriteOffset - left, fy = FruitY + SpriteOffset - top;
+                if (fx < w && fy < h && fx > -SpriteSize && fy > -SpriteSize)
+                {
+                    _fruitImages[FruitKind()].DrawInto(buffer, w, h, fx, fy);
+                }
+            }
+
             if (_heroVisible)
             {
                 PicoCalcSprite hero = _deathImage != null ? _deathImage : _heroImages[SpriteIndex()];
@@ -1306,21 +1925,21 @@ namespace GloupGame
         private void DrawStatus(string text)
         {
             if (_showStats) return;
-            _display.FillRect(152, 5, 108, 16, Back);
+            _display.FillRect(152, 5, 104, 16, Back);
             _display.DrawText(152, 5, text, Label, Back, 1);
         }
 
         private void DrawLives()
         {
             if (_showStats) return;
-            PicoCalcCanvas c = new PicoCalcCanvas(3 * 15, SpriteSize);
+            PicoCalcCanvas c = new PicoCalcCanvas(4 * 15, SpriteSize);
             c.Clear(Back);
             for (int i = 0; i < _lives; i++)
             {
                 c.DrawCanvas(_sprites[3 * 3 + 1], i * 15, 0, Key);
             }
 
-            c.DrawTo(_display, 264, 6);
+            c.DrawTo(_display, 258, 6);
         }
 
         // A message under the ghost house. DrawMazeRows(16, 19) removes it.

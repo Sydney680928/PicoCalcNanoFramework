@@ -2,7 +2,7 @@
 
 Small games for the Clockwork **PicoCalc**, written in C# with [.NET nanoFramework](https://nanoframework.net/) and the
 [`PicoCalcNano` drivers](../../README.md). The application is a game launcher: pick a game in the menu, play, quit, and
-you are back in the menu. There are five games for now, **Snake**, **Pong**, **SkyDrop**, **MoonDrop** and **Echo**, and more will come.
+you are back in the menu. There are six games for now, **Snake**, **Pong**, **SkyDrop**, **MoonDrop**, **Echo** and **Gloup**, and more will come.
 
 <img src="../../images/pico_games.png" title="" alt="PicoCalcGames" data-align="center" width="600">
 
@@ -20,6 +20,7 @@ Open `PicoCalcGames.sln` in Visual Studio (with the nanoFramework extension).
 | `SkyDropGame` | Library | SkyDrop |
 | `MoonDropGame` | Library | MoonDrop |
 | `EchoGame` | Library | Echo |
+| `GloupGame` | Library | Gloup |
 
 The two launchers share the same code. The only difference is that the ESP32 one calls `Pico32Board.Configure()` at the
 start of `Main`: [Pico32Board.cs](PicoCalcGamesEsp32/Pico32Board.cs) routes the pins of the board and gives the pin
@@ -29,12 +30,12 @@ numbers to the drivers. See [docs/esp32-s3.md](../../docs/esp32-s3.md).
 
 1. Flash nanoFramework on your board. On a Pico or Pico 2, use CLR 1.18.0.96 or later (needed for the sound). On the
    ESP32-S3-Pico, use the `ESP32_S3_QUAD` firmware. See [Firmware](../../README.md#firmware).
-2. Open the solution and restore the NuGet packages. The drivers used are `PicoCalcNano.Display` 0.5.0,
+2. Open the solution and restore the NuGet packages. The drivers used are `PicoCalcNano.Display` 0.6.0,
    `PicoCalcNano.Keyboard` 0.2.0 and `PicoCalcNano.Sound` 0.4.0.
 3. Set the launcher that matches your board as the startup project: `PicoCalcGames` or `PicoCalcGamesEsp32`.
 4. Deploy.
 
-In the menu, choose a game with **Up** / **Down** and press **Enter**. The `<empty>` entries are slots for future games.
+In the menu, choose a game with **Up** / **Down** and press **Enter**.
 
 ## Snake
 
@@ -123,6 +124,40 @@ the level since the board was started.
 | Esc | Quit to the menu |
 
 The four notes are the notes of a G# minor chord, chosen in the range where the PicoCalc speakers sound best.
+
+## Gloup
+
+A maze game. Guide Gloup through the maze and eat all the pellets, while four ghosts try to catch him. Each one hunts in
+its own way:
+
+- **Sticky** (red) goes straight for you.
+- **Trappy** (pink) aims a few tiles ahead of you, to wait where you are going.
+- **Tricky** (cyan) teams up with Sticky to catch you from the other side.
+- **Scaredy** (orange) charges at you, then loses his nerve when he gets close.
+
+<img src="../../images/gloup.png" title="" alt="Gloup" data-align="center" width="600">
+
+From time to time the ghosts turn around and scatter to their corners: that is your chance to breathe. Eating takes a
+little time, so a ghost can gain on you in a corridor full of pellets, but they are slowed down in the tunnel and you
+are not.
+
+A power pellet turns the tables: the ghosts turn blue and flee, and you can eat them for 200, 400, 800 then 1600 points.
+They blink when the effect is about to end, and only their eyes go back to the house. A fruit appears below the house
+after 70 and 170 pellets, for 9 seconds, and is worth 100 to 1000 points depending on the level. You start with three
+lives and get one more at 10,000 points. The best score is kept while the board is on.
+
+| Key | Action |
+|---|---|
+| Arrows | Move Gloup. A direction pressed early is remembered until the turn is possible |
+| Enter | Start, or play again |
+| M | Sound on / off |
+| F1 / F2 | Slower / faster |
+| F3 | Frames per second, and where the frame time goes |
+| F4 | Show the tile each ghost is aiming at |
+| Esc | Quit to the menu |
+
+Turn on F4 and watch the ghosts for a while: each personality is only a different way of choosing a target tile, in a few
+lines of code (see `GetTarget` in [GloupGame/Game.cs](GloupGame/Game.cs)).
 
 ## Add a game
 
