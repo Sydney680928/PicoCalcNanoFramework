@@ -16,15 +16,23 @@ community project: it is not affiliated with, or endorsed by, Clockwork.
 | NuGet package | Version | What it does | Documentation | Status |
 |---|---|---|---|---|
 | `PicoCalcNano.Keyboard` | 0.2.0 | Keyboard (key events with code, character and modifiers) | [docs/keyboard.md](docs/keyboard.md) | Done |
-| `PicoCalcNano.Display` | 0.5.0 | 320x320 display: text screen, drawing, canvas, font | [docs/display.md](docs/display.md) | Done |
-| `PicoCalcNano.Console` | 0.5.0 | Console / REPL building block | [docs/console.md](docs/console.md) | Done. Needs Display 0.5 + Keyboard 0.2 |
-| `PicoCalcNano.SdCard` | 0.3.0 | SD card over SPI, FAT16/FAT32 read and write | [docs/sd.md](docs/sd.md) | Done. Writes are slow (optimisation planned) |
+| `PicoCalcNano.Display` | 0.6.0 | 320x320 display: text screen, drawing, canvas, font | [docs/display.md](docs/display.md) | Done |
+| `PicoCalcNano.Console` | 0.6.0 | Console / REPL building block | [docs/console.md](docs/console.md) | Done. Needs Display 0.6 + Keyboard 0.2 |
+| `PicoCalcNano.SdCard` | 0.5.0 | SD card over SPI, FAT16/FAT32 read and write, long file names | [docs/sd.md](docs/sd.md) | Done. Writes are slow (optimisation planned) |
 | `PicoCalcNano.Sound` | 0.4.0 | Beeps, notes, melodies and sound effects on the two speakers | [docs/sound.md](docs/sound.md) | Done. Needs CLR 1.18.0.96 or later, see Firmware |
-| `PicoCalcNano.Editor` | 0.1.0 | Full-screen text editor for your programs, with keys that run your code (save, load...) | [docs/editor.md](docs/editor.md) | Done. Needs Console + Keyboard |
+| `PicoCalcNano.Editor` | 0.2.0 | Full-screen text editor for your programs, with keys that run your code (save, load...) | [docs/editor.md](docs/editor.md) | Done. Needs Console + Keyboard |
 
-The packages are versioned independently; the repository release tag (`v0.5.0`) is the highest package version. See
-[CHANGELOG.md](CHANGELOG.md). The `samples` folder holds a demo project that uses them, and
-[PicoCalc Games](samples/PicoCalcGames/README.md), a game launcher with Snake and Pong.
+The packages are versioned independently. A release of several packages is tagged with the highest package version
+(`v0.6.0`), a release of a single package with its name and version (`sdcard-v0.5.0`). See [CHANGELOG.md](CHANGELOG.md).
+
+## Samples and applications
+
+- The `samples` folder holds a demo project that uses the drivers, and
+  [PicoCalc Games](samples/PicoCalcGames/README.md), a game launcher with six games: Snake, Pong, SkyDrop, MoonDrop, Echo
+  and Gloup.
+- The [`apps`](apps/README.md) folder holds ready-to-use applications, starting with
+  [NanoDock](apps/NanoDock/README.md): flash it once, then copy nanoFramework applications (`.bin` files) to the SD card
+  and run them from a menu, without flashing the board again.
 
 ## Boards
 

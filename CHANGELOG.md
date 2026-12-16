@@ -3,9 +3,13 @@
 All notable changes to this repository are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The packages are versioned
-independently; the repository tag is the highest package version, and the entries say which package they concern.
+independently, and the entries say which package they concern. A release of several packages is tagged with the highest
+package version (`v0.6.0`); a release of a single package is tagged with the package name and its version
+(`sdcard-v0.5.0`).
 
 ## [Unreleased]
+
+## [SdCard 0.5.0] - 2026-12-16
 
 ### Added
 
@@ -214,7 +218,8 @@ First release. The five packages are published together on nuget.org in version 
 - Console: `PicoCalcConsole` creates and owns its own display and keyboard. Do not create a `PicoCalcDisplay` or a
   `PicoCalcKeyboard` in the same program (the pins are already open); use `console.Display` instead.
 
-[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/sdcard-v0.5.0...HEAD
+[SdCard 0.5.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.6.0...sdcard-v0.5.0
 [0.6.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/sydney680928/PicoCalcNanoFramework/compare/v0.3.2...v0.4.0
