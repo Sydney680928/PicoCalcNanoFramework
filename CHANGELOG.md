@@ -9,6 +9,17 @@ package version (`v0.6.0`); a release of a single package is tagged with the pac
 
 ## [Unreleased]
 
+## [Psram 0.1.0] - 2026-12-17
+
+### Added
+
+- `PicoCalcNano.Psram` (new package): access to the 8 MB PSRAM of the PicoCalc with a Waveshare ESP32-S3-Pico in the
+  socket, in pure C#. `PicoCalcPsram` reads and writes bytes at an address; `PsramArena` and `PsramBlock` allocate and
+  release blocks in it. The SPI bus is only held inside `using (psram.Open())`, so it can be shared with the SD card
+  through two pin-routing callbacks. Two modes: `Safe` (default, short packets of 8 us of clock to stay close to the
+  chip's tCEM, not guaranteed) and `Fast` (1 KB packets, much faster, far outside of the chip's specification). Guide: [docs/psram.md](docs/psram.md).
+- Sample `samples/PicoCalcPsramPhotos`: a photo slideshow, SD card to PSRAM to display.
+
 ## [SdCard 0.5.0] - 2026-12-16
 
 ### Added

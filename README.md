@@ -21,6 +21,7 @@ community project: it is not affiliated with, or endorsed by, Clockwork.
 | `PicoCalcNano.SdCard` | 0.5.0 | SD card over SPI, FAT16/FAT32 read and write, long file names | [docs/sd.md](docs/sd.md) | Done. Writes are slow (optimisation planned) |
 | `PicoCalcNano.Sound` | 0.4.0 | Beeps, notes, melodies and sound effects on the two speakers | [docs/sound.md](docs/sound.md) | Done. Needs CLR 1.18.0.96 or later, see Firmware |
 | `PicoCalcNano.Editor` | 0.2.0 | Full-screen text editor for your programs, with keys that run your code (save, load...) | [docs/editor.md](docs/editor.md) | Done. Needs Console + Keyboard |
+| `PicoCalcNano.Psram` | 0.1.0 | The 8 MB PSRAM of the PicoCalc as external storage (images, sprites, buffers), with an arena allocator | [docs/psram.md](docs/psram.md) | ESP32-S3-Pico only |
 
 The packages are versioned independently. A release of several packages is tagged with the highest package version
 (`v0.6.0`), a release of a single package with its name and version (`sdcard-v0.5.0`). See [CHANGELOG.md](CHANGELOG.md).
@@ -29,7 +30,8 @@ The packages are versioned independently. A release of several packages is tagge
 
 - The `samples` folder holds a demo project that uses the drivers, and
   [PicoCalc Games](samples/PicoCalcGames/README.md), a game launcher with six games: Snake, Pong, SkyDrop, MoonDrop, Echo
-  and Gloup.
+  and Gloup. There is also a [photo slideshow](docs/psram.md#sample) that loads pictures from the SD card into the PSRAM
+  (ESP32-S3-Pico).
 
 <img src="./images/games.png" alt="PicoCalc Small Games">
   
@@ -45,7 +47,7 @@ The packages are versioned independently. A release of several packages is tagge
 |---|---|---|
 | Raspberry Pi Pico 2 W | `PICO2_RP2350_W` | Developed and tested on it |
 | Raspberry Pi Pico | `PICO_RP2040` | Validated with an earlier firmware |
-| Waveshare ESP32-S3-Pico | `ESP32_S3_QUAD` | Display, console, editor, keyboard, battery, SD card and sound tested. Needs `Configuration.SetPinFunction` calls and the pin numbers of the board: [docs/esp32-s3.md](docs/esp32-s3.md) |
+| Waveshare ESP32-S3-Pico | `ESP32_S3_QUAD` | Display, console, editor, keyboard, battery, SD card, sound and PSRAM tested. Needs `Configuration.SetPinFunction` calls and the pin numbers of the board: [docs/esp32-s3.md](docs/esp32-s3.md) |
 
 On ESP32, the drivers' defaults are the Pico pins: your program sets the board's pin numbers once at startup
 (`PicoCalcDisplay.PinSck`, `PicoCalcSound.PinLeft`, `PicoCalcSdCard.PinCs`, ...), after routing the pins with
@@ -74,6 +76,7 @@ NuGet also installs the nanoFramework packages that each driver depends on.
 | Editor | those of Console and Keyboard, plus `System.Text` (StringBuilder) |
 | SD card | `System.Device.Gpio`, `System.Device.Spi` |
 | Sound | `System.Device.Pwm` |
+| PSRAM | `System.Device.Spi`, `System.Collections` |
 
 (Names are `nanoFramework.System.Device.*`.) The drivers are independent, except the console that uses the keyboard
 and the display. Each one can be packaged and used alone, which saves memory on the Pico.

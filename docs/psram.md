@@ -81,12 +81,14 @@ The chip refreshes itself while its chip select is high. Its datasheet limits ho
 
 | Mode | Packet size | Measured read speed | Full screen image (200 KB) | tCEM |
 |---|---|---|---|---|
-| `Safe` (default) | 35 bytes (8 µs of clock) | 62 KB/s | about 3.2 s | Clock time within the limit |
+| `Safe` (default) | 35 bytes (8 µs of clock) | 62 KB/s | about 3.2 s | Clock time within the limit, chip select low a bit longer (see below) |
 | `Fast` | 1024 bytes | 1272 KB/s | about 0.16 s | **Exceeded about 25 times** |
 
 ```csharp
 psram.Mode = PicoCalcPsramMode.Fast;
 ```
+
+> **Note:** `Safe` is the most conservative mode, but it does not guarantee tCEM. On the ESP32 the chip select is a GPIO driven by software: it goes low before the SPI transfer is started and high after it has ended, so it stays low for the 8 µs of clock **plus the driver overhead** (not measured yet).
 
 > **Warning:** `Fast` is outside of the chip's specification. On the test unit, 8 MB stayed intact after 10 minutes of continuous reads in this mode, but that is one chip, at room temperature. Another unit, or a warmer day, may corrupt data. Use `Fast` for data you can reload (pictures, sprites, caches) and `Safe` for anything else.
 
@@ -139,4 +141,11 @@ Transfers of any size are split internally. The class is not thread safe.
 
 ## Sample
 
-`samples/PicoCalcPsramPhotos` is a photo slideshow: it loads pictures from the SD card into the PSRAM, then displays them from there (about 280 ms per full screen picture). It comes with `convertir.py`, which converts JPEG/PNG files to the expected format.
+`samples/PicoCalcPsramPhotos` is a photo slideshow: it loads pictures from the SD card into the PSRAM, then displays them from there (about 280 ms per full screen picture).
+
+1. Convert your JPEG/PNG files: `python convertir.py source_folder output_folder` (needs `pillow` and `numpy`).
+2. Copy the `.RAW` files (up to 40) to a `Photos` folder at the root of the SD card.
+3. Open `samples/PicoCalcPsramPhotos/PicoCalcPsramPhotos.sln`, restore the NuGet packages and deploy.
+
+Left / Right: previous / next picture. Enter: auto play.
+

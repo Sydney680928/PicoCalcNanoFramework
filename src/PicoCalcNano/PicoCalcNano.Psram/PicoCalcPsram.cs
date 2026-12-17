@@ -54,7 +54,7 @@ namespace PicoCalcNano
     /// <summary>How transfers are split.</summary>
     public enum PicoCalcPsramMode
     {
-        /// <summary>Short packets: the clock runs for at most 8 us per chip select (the chip's tCEM). Slow.</summary>
+        /// <summary>Short packets: 8 us of clock per chip select. tCEM (8 us) is not guaranteed, as the software-driven chip select stays low a bit longer. Slow.</summary>
         Safe,
 
         /// <summary>1024-byte packets, about 20 times faster, but outside of the chip's specification (tCEM).</summary>
