@@ -28,81 +28,94 @@ namespace PicoCalcGames
 
         public static void Main()
         {
-            _display = new PicoCalcDisplay();
-            _display.Init();
+            try
+            {
+                _display = new PicoCalcDisplay();
+                _display.Init();
 
-            _keyboard = new PicoCalcKeyboard(1, 0x1F);
-            _keyboard.Start();
+                _keyboard = new PicoCalcKeyboard(1, 0x1F);
+                _keyboard.Start();
 
-            _sound = new PicoCalcSound();
-            _sound.Speaker = PicoCalcSpeaker.Both;
+                _sound = new PicoCalcSound();
+                _sound.Speaker = PicoCalcSpeaker.Both;
 
-            _games = new string[]
-            {   "Snake",
+                _games = new string[]
+                {   "Snake",
                 "Pong",
                 "SkyDrop",
                 "MoonDrop",
                 "Echo",
                 "Gloup",
-            };
+                };
 
-            while (true)
-            {
-                _display.FillScreen(PicoCalcColors.Black);
-
-                IGame game = null;
-
-                _display.DrawText(10, 5, "PicoCalc", PicoCalcColors.White, PicoCalcColors.Black, 2);
-                _display.DrawText(10, 40, "Small Games", PicoCalcColors.White, PicoCalcColors.Black, 2);
-
-                _display.DrawText(10, 300, "ESC : EXIT", PicoCalcColors.White, PicoCalcColors.Black, 1);
-                _display.DrawText(320 - 190, 300, "(c) Stéphane Sibué 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
-
-                var selectedGame = ShowGamesMenu(_display, _keyboard);
-
-                switch (selectedGame)
+                while (true)
                 {
-                    case "Snake":
-                        game = new SnakeGame.Game();
-                        break;
+                    _display.FillScreen(PicoCalcColors.Black);
 
-                    case "Pong":
-                        game = new PongGame.Game();
-                        break;
+                    IGame game = null;
 
-                    case "SkyDrop":
-                        game = new SkyDropGame.Game();
-                        break;
+                    _display.DrawText(10, 5, "PicoCalc", PicoCalcColors.White, PicoCalcColors.Black, 2);
+                    _display.DrawText(10, 40, "Small Games", PicoCalcColors.White, PicoCalcColors.Black, 2);
 
-                    case "MoonDrop":
-                        game = new MoonDropGame.Game();
-                        break;
+                    _display.DrawText(10, 300, "ESC : EXIT", PicoCalcColors.White, PicoCalcColors.Black, 1);
+                    _display.DrawText(320 - 190, 300, "(c) Stéphane Sibué 2026", PicoCalcColors.White, PicoCalcColors.Black, 1);
 
-                    case "Echo":
-                        game = new EchoGame.Game();
-                        break;
+                    var selectedGame = ShowGamesMenu(_display, _keyboard);
 
-                    case "Gloup":
-                        game = new GloupGame.Game();
-                        break;
+                    switch (selectedGame)
+                    {
+                        case "Snake":
+                            game = new SnakeGame.Game();
+                            break;
 
-                    case "ESC":
+                        case "Pong":
+                            game = new PongGame.Game();
+                            break;
+
+                        case "SkyDrop":
+                            game = new SkyDropGame.Game();
+                            break;
+
+                        case "MoonDrop":
+                            game = new MoonDropGame.Game();
+                            break;
+
+                        case "Echo":
+                            game = new EchoGame.Game();
+                            break;
+
+                        case "Gloup":
+                            game = new GloupGame.Game();
+                            break;
+
+                        case "ESC":
+                            break;
+                    }
+
+                    if (game != null)
+                        game.Run(_display, _keyboard, _sound);
+
+                    if (selectedGame == "ESC")
                         break;
                 }
 
-                if (game != null)
-                    game.Run(_display, _keyboard, _sound);
+                _display.FillScreen(PicoCalcColors.Black);
+                _display.DrawText(10, 5, "Bye...", PicoCalcColors.White, PicoCalcColors.Black, 1);
 
-                if (selectedGame == "ESC")
-                    break;
+                Thread.Sleep(1000);
             }
+            finally
+            {
+                _display.HoldChipSelect = false;
 
-            _display.FillScreen(PicoCalcColors.Black);
-            _display.DrawText(10, 5, "Bye...", PicoCalcColors.White, PicoCalcColors.Black, 1);
+                if (_keyboard != null)
+                {
+                    _keyboard.Stop();
+                    _keyboard.Dispose();
+                }
 
-            Thread.Sleep(1000);
-
-            Power.RebootDevice();
+                _display.Dispose();
+            }
         }
 
         private static string ShowGamesMenu(PicoCalcDisplay display, PicoCalcKeyboard keyboard)
